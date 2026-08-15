@@ -1,0 +1,13 @@
+# Files and directories excluded from production distribution builds.
+# These are development-only files that should not be included in the plugin ZIP
+# uploaded to WordPress.org or distributed to end users.
+
+/.git
+/.github
+/node_modules
+/tests
+phpcs.xml.dist
+CLAUDE.md
+composer.lock
+.distignore
+*.map

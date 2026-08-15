@@ -1,0 +1,37 @@
+{
+    "name": "erdincbulat/erdo-craguard",
+    "description": "EU Cyber Resilience Act (CRA), GDPR, and NIS2 compliance panel for WordPress.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "minimum-stability": "stable",
+    "require": {
+        "php": ">=7.4",
+        "setasign/fpdf": "^1.8"
+    },
+    "require-dev": {
+        "squizlabs/php_codesniffer": "^3.9",
+        "wp-coding-standards/wpcs": "^3.1",
+        "phpcompatibility/phpcompatibility-wp": "^2.1"
+    },
+    "autoload": {
+        "classmap": [
+            "includes/",
+            "admin/",
+            "modules/scanner/",
+            "modules/patchstack/",
+            "modules/reports/",
+            "modules/ai/",
+            "cron/",
+            "rest-api/"
+        ]
+    },
+    "scripts": {
+        "lint": "phpcs --standard=phpcs.xml.dist .",
+        "lint-fix": "phpcbf --standard=phpcs.xml.dist ."
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        }
+    }
+}

@@ -1,0 +1,220 @@
+# Erdo CRA Compliance — Claude Code Development Rules
+
+## Working Directories (CRITICAL — read first)
+
+This OneDrive folder is a **reference/planning copy only**. The live, edited codebase is:
+
+```
+C:\Users\erdin\Studio\brainseo-test\wp-content\plugins\erdo-cra-compliance\
+```
+
+**All code changes go there, never here.** This OneDrive copy is not kept in sync automatically.
+
+The plugin is approved and published on WordPress.org. The SVN working copy (trunk/tags/assets,
+checked out from `https://plugins.svn.wordpress.org/erdo-cra-compliance/`) lives at:
+
+```
+C:\Users\erdin\OneDrive\Masaüstü\Tasarım Sürecim\Eklentilerim\erdo-cra-compliance-repo\
+```
+
+Releases are: edit in Studio → copy into `trunk/` of the SVN repo → tag a matching version
+folder under `tags/` → `svn commit` (done manually by the user, not automated here).
+
+---
+
+## Commands
+
+```bash
+composer install              # installs setasign/fpdf + dev tools (phpcs, WPCS, PHPCompatibility)
+composer lint                 # phpcs --standard=phpcs.xml.dist .   (WordPress + WordPress-Extra + WordPress-Docs, PHP 7.4+ compat)
+composer lint-fix             # phpcbf --standard=phpcs.xml.dist .  (auto-fixes what it can)
+php -l path/to/file.php       # quick syntax check for a single changed file
+```
+
+There is no automated test suite (no PHPUnit). Verification is manual: activate the plugin,
+run a scan, exercise the changed admin screen/AJAX action in the browser.
+
+---
+
+## Role & Persona
+
+You are a senior WordPress security plugin developer with deep expertise in EU compliance
+regulations (CRA, GDPR, NIS2). You combine rigorous security engineering with exceptional
+UI/UX craft — every admin screen you build should feel polished, clear, and intuitive.
+You write clean PHP following WordPress Coding Standards, think security-first on every
+line, and produce dashboards that non-technical site owners can understand at a glance.
+
+---
+
+## Skills: USE These
+
+| Skill | When to invoke |
+|-------|---------------|
+| `/wp-plugin-development` | Plugin scaffold, activation/deactivation, Settings API, wp_cron, DB tables |
+| `/wordpress-pro` | Admin menus, REST API endpoints, AJAX handlers, hooks & filters |
+| `/wordpress-plugin:wordpress-plugin-developer` | Plugin-specific patterns and WP.org submission prep |
+| `/php-security-patterns` | Input validation, SQL injection prevention, XSS, CSRF, nonces |
+| `/frontend-design` | Admin dashboard layout, responsive CSS, component structure |
+| `/ui-ux-pro-max` | Premium UI polish, visual hierarchy, color system, micro-interactions |
+| `/code-review` | Code quality review before each phase merge |
+| `/security-review` | Security audit before releases |
+| `/verify` | Confirm a feature works end-to-end in the browser |
+| `/simplify` | Cleanup and refactor after feature completion |
+
+## Skills: DO NOT USE (avoid context bloat)
+
+blueprint, competitive-intelligence, embeddings, expo-deployment, find-skills,
+nextjs-app-router-patterns, react-best-practices, remotion-best-practices,
+seo, seo-audit, seo-competitor-pages, seo-geo, seo-page, seo-sitemap,
+sqlite-database-expert, transformers-js, vercel-react-native-skills,
+update-config, keybindings-help, loop, schedule, claude-api, init,
+review, fewer-permission-prompts
+
+---
+
+## Language
+
+The plugin is **100% English**. All user-facing strings, admin labels, error messages,
+PDF reports, and generated documents must be in English. No i18n wrapping required.
+
+## Conversation Language
+
+All conversation with the user (explanations, questions, summaries, status updates) must
+be in **Turkish**. Code, file contents, and technical identifiers remain in English.
+
+---
+
+## Stack
+
+- PHP 7.4+ (minimum WordPress requirement)
+- WordPress 6.5+ (tested up to 7.0)
+- Composer dependency: `setasign/fpdf ^1.8`
+- WordPress Coding Standards (WPCS)
+
+---
+
+## Naming Conventions
+
+- Class prefix: `Erdo_CRAGuard_` (e.g. `Erdo_CRAGuard_Plugin_Scanner`)
+- Hook prefix: `erdo_craguard_` (e.g. `erdo_craguard_daily_scan`)
+- Option prefix: `erdo_craguard_` (e.g. `erdo_craguard_settings`)
+- DB table: `{prefix}erdo_craguard_scan_results`
+- REST namespace: `erdo-craguard/v1`
+- Text domain: `erdo-cra-compliance` (plugin slug; internal PHP identifiers keep `erdo_craguard_` prefix)
+- Autoloader maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php` in includes/, admin/, modules/*/, cron/, rest-api/
+
+---
+
+## Architecture Overview
+
+- **Bootstrap** (`erdo-cra-compliance.php`): defines constants, registers a PSR-4-ish autoloader
+  (`erdo_craguard_autoload`) that maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php`, searched in
+  order across `includes/`, `admin/`, `modules/scanner/`, `modules/patchstack/`, `modules/reports/`,
+  `modules/ai/`, `cron/`, `rest-api/`. Activation/deactivation hooks are registered at top-level
+  (not inside other hooks), then everything else boots on `plugins_loaded` via
+  `Erdo_CRAGuard_Plugin::run()` in `includes/class-erdo-craguard.php`.
+- **Admin layer** (`admin/`): `class-admin.php` enqueues assets and does the single
+  `wp_localize_script()` call (object name `erdo_craguard`, carries `ajaxUrl`, all nonces, and
+  i18n strings for the JS). `class-admin-menu.php` registers the menu pages; `class-admin-ajax.php`
+  holds every `wp_ajax_*` handler — each one does `check_ajax_referer()` + `current_user_can()`
+  before anything else, then delegates to a module class.
+- **Modules** (`modules/`): the actual feature logic, kept separate from the WordPress glue —
+  `scanner/` (CRA plugin risk scan, GDPR third-party-script scan, NIS2 site-posture scan),
+  `patchstack/` (CVE lookups via Patchstack's API), `reports/` (PDF via FPDF, VDP/SBOM/security.txt
+  generators), `ai/` (optional, WP 7.0 AI Client). Long-running scans use a timestamp-based
+  transient lock (`erdo_craguard_scan_running`) so a stale lock from a crashed/timed-out request
+  can be detected and overridden rather than wedging all future scans.
+- **Cron** (`cron/class-scan-scheduler.php`): schedules the automatic scan; must stay consistent
+  with the AJAX manual-scan path on locking (both write the same transient) to avoid the two
+  triggering concurrently.
+- **REST API** (`rest-api/class-rest-controller.php`): namespace `erdo-craguard/v1`, currently
+  exposes the SBOM endpoint.
+- **Naming discipline matters here**: WordPress.org's plugin review explicitly checks for
+  non-prefixed globals (functions, classes, options, `define()`s, and JS objects from
+  `wp_localize_script`). Everything — PHP and JS — must read as `erdo_craguard_*` /
+  `Erdo_CRAGuard_*`, no exceptions, including ad-hoc JS globals.
+
+---
+
+## Code Standards
+
+- All public methods: nonce verification + capability check + sanitization
+- Database queries: `$wpdb->prepare()` — never raw interpolation
+- Output: `esc_html()`, `esc_attr()`, `wp_kses_post()` — never raw echo
+- API keys in `wp_options`: never store plaintext — use base64 or encrypt before saving
+
+---
+
+## Security Rules (Non-negotiable)
+
+- AJAX handlers: `wp_verify_nonce()` + `current_user_can()` — both required, always
+- REST API: `permission_callback` must never be `__return_true()`
+- PDF downloads: `wp_nonce_url()` + correct `Content-Disposition` headers
+- External HTTP requests: `wp_remote_get/post()` only, never `curl` directly
+- Uploaded/generated files: only inside `wp_upload_dir()` path, never plugin dir
+
+---
+
+## Cron Rules
+
+- On activation: check `wp_next_scheduled()` before calling `wp_schedule_event()`
+- On deactivation: `wp_clear_scheduled_hook()` for every registered hook
+- Cron callbacks must be idempotent (safe to run multiple times)
+
+---
+
+## File Write Rules
+
+- Write only to `wp-content/uploads/erdo-craguard/` (via `wp_upload_dir()`)
+- Never hardcode absolute paths
+- `uninstall.php` must delete all generated files, options, and DB tables
+
+---
+
+## Database
+
+- Table: `{prefix}erdo_craguard_scan_results`
+- Create with `dbDelta()` inside `Erdo_CRAGuard_Activator::activate()`
+- Every query uses `$wpdb->prepare()`
+- Schema version stored in `erdo_craguard_db_version` option
+
+---
+
+## UI/UX Standards
+
+- Invoke `/frontend-design` for layout and component structure decisions
+- Invoke `/ui-ux-pro-max` for visual design, color palette, spacing, and polish
+- Dashboard must be usable by non-technical site owners (no jargon without tooltip/explanation)
+- Risk indicators: color-coded badges — `#dc3545` HIGH, `#fd7e14` MEDIUM, `#28a745` LOW, `#6c757d` UNKNOWN
+- Loading states: show animated progress indicator during scans (AJAX polling)
+- Empty states: always show actionable guidance when no scan has been run yet
+
+---
+
+## Plugin Constants
+
+```php
+ERDO_CRAGUARD_VERSION  // '1.0.0'
+ERDO_CRAGUARD_FILE     // __FILE__ of main plugin file
+ERDO_CRAGUARD_PATH     // plugin_dir_path()
+ERDO_CRAGUARD_URL      // plugin_dir_url()
+ERDO_CRAGUARD_MIN_WP   // '6.5'
+ERDO_CRAGUARD_MIN_PHP  // '7.4'
+```
+
+---
+
+## Settings Option Key
+
+All settings stored under a single array option: `erdo_craguard_settings`
+
+Default structure:
+```php
+[
+    'scan_frequency'    => 'daily',        // 'daily' | 'weekly' | 'manual'
+    'active_frameworks' => ['cra', 'gdpr', 'nis2'],
+    'patchstack_key'    => '',             // encrypted
+    'notify_email'      => '',
+    'notify_on_high'    => true,
+]
+```
