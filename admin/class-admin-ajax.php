@@ -81,22 +81,7 @@ class Erdo_CRAGuard_Admin_Ajax {
 		update_option( 'erdo_craguard_last_scan_job', $job_id );
 
 		try {
-			$all_results = array();
-
-			if ( in_array( 'cra', $frameworks, true ) ) {
-				$scanner     = new Erdo_CRAGuard_Plugin_Scanner();
-				$all_results = array_merge( $all_results, $scanner->scan() );
-			}
-
-			if ( in_array( 'gdpr', $frameworks, true ) ) {
-				$gdpr_scanner = new Erdo_CRAGuard_Gdpr_Scanner();
-				$all_results  = array_merge( $all_results, $gdpr_scanner->scan() );
-			}
-
-			if ( in_array( 'nis2', $frameworks, true ) ) {
-				$nis2_scanner = new Erdo_CRAGuard_Nis2_Scanner();
-				$all_results  = array_merge( $all_results, $nis2_scanner->scan() );
-			}
+			$all_results = Erdo_CRAGuard_Scan_Runner::run( $frameworks );
 
 			$patchstack = new Erdo_CRAGuard_Patchstack_Service();
 			if ( $patchstack->has_api_key() ) {

@@ -21,6 +21,7 @@ $wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}erdo_craguard_scan_results`"
 $erdo_craguard_options = array(
 	'erdo_craguard_settings',
 	'erdo_craguard_db_version',
+	'erdo_craguard_score_history',
 );
 foreach ( $erdo_craguard_options as $erdo_craguard_option ) {
 	delete_option( $erdo_craguard_option );

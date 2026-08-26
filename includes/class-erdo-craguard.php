@@ -28,6 +28,7 @@ class Erdo_CRAGuard_Plugin {
 		$this->define_cron_hooks();
 		$this->define_rest_hooks();
 		$this->define_public_hooks();
+		$this->define_cli_hooks();
 	}
 
 	/**
@@ -117,6 +118,17 @@ class Erdo_CRAGuard_Plugin {
 		if ( ! is_admin() ) {
 			add_action( 'wp_footer', array( $this, 'capture_frontend_scripts' ), 9999 );
 		}
+	}
+
+	/**
+	 * Register the `wp erdo-craguard` WP-CLI commands, if WP-CLI is active.
+	 */
+	private function define_cli_hooks() {
+		if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
+			return;
+		}
+
+		WP_CLI::add_command( 'erdo-craguard', 'Erdo_CRAGuard_CLI_Command' );
 	}
 
 	/**

@@ -46,20 +46,7 @@ class Erdo_CRAGuard_Scan_Scheduler {
 		set_transient( 'erdo_craguard_scan_running', time(), 5 * MINUTE_IN_SECONDS );
 
 		try {
-			if ( in_array( 'cra', $frameworks, true ) ) {
-				$cra_scanner = new Erdo_CRAGuard_Plugin_Scanner();
-				$cra_scanner->scan();
-			}
-
-			if ( in_array( 'gdpr', $frameworks, true ) ) {
-				$gdpr_scanner = new Erdo_CRAGuard_Gdpr_Scanner();
-				$gdpr_scanner->scan();
-			}
-
-			if ( in_array( 'nis2', $frameworks, true ) ) {
-				$nis2_scanner = new Erdo_CRAGuard_Nis2_Scanner();
-				$nis2_scanner->scan();
-			}
+			Erdo_CRAGuard_Scan_Runner::run( $frameworks );
 
 			update_option(
 				'erdo_craguard_last_cron_scan_at',

@@ -994,6 +994,77 @@
 	line-height: 1.2;
 }
 
+/* ─── Score Trend ─────────────────────────────────────────────────────────── */
+.erdo-craguard-trend {
+	background: var(--cg-surface);
+	border: 1px solid var(--cg-border);
+	border-radius: var(--cg-r-lg);
+	box-shadow: var(--cg-sh);
+	padding: 22px 24px;
+	margin-bottom: 28px;
+}
+
+.erdo-craguard-trend__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 14px;
+}
+
+.erdo-craguard-trend__title {
+	font-size: 0.9375rem;
+	font-weight: 600;
+	color: var(--cg-text);
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0;
+}
+
+.erdo-craguard-trend__title svg {
+	color: var(--cg-blue);
+}
+
+.erdo-craguard-trend__meta {
+	font-size: 0.8rem;
+	color: var(--cg-muted);
+}
+
+.erdo-craguard-trend-svg {
+	display: block;
+	width: 100%;
+	height: 140px;
+}
+
+.erdo-craguard-trend-area {
+	fill: var(--cg-blue);
+	opacity: 0.08;
+}
+
+.erdo-craguard-trend-line {
+	fill: none;
+	stroke: var(--cg-blue);
+	stroke-width: 2;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.erdo-craguard-trend-dot {
+	stroke: var(--cg-surface);
+	stroke-width: 1.5;
+}
+
+.erdo-craguard-trend__footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 6px;
+	font-size: 0.75rem;
+	color: var(--cg-light);
+}
+
 /* ─── CRA Deadline Tracker ────────────────────────────────────────────────── */
 .erdo-craguard-deadlines {
 	margin-bottom: 28px;

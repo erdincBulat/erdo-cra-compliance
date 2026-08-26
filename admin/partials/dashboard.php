@@ -361,6 +361,63 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 	</div><!-- .erdo-craguard-stats-grid -->
 	<?php endif; ?>
 
+	<!-- ── Score Trend ─────────────────────────────────────────── -->
+	<?php
+	$score_history = Erdo_CRAGuard_Score_History::get_history();
+	$history_count = count( $score_history );
+
+	if ( $history_count >= 2 ) :
+		$chart_w  = 600;
+		$chart_h  = 140;
+		$chart_py = 14;
+		$points   = array();
+		foreach ( $score_history as $i => $entry ) {
+			$x        = ( $i / ( $history_count - 1 ) ) * $chart_w;
+			$y        = $chart_py + ( 1 - ( $entry['score'] / 100 ) ) * ( $chart_h - 2 * $chart_py );
+			$dc       = $entry['score'] >= 80 ? '#16a34a' : ( $entry['score'] >= 60 ? '#d97706' : '#dc2626' );
+			$points[] = array(
+				'x'     => round( $x, 1 ),
+				'y'     => round( $y, 1 ),
+				'score' => $entry['score'],
+				'color' => $dc,
+				'label' => wp_date( 'M j, Y H:i', $entry['t'] ),
+			);
+		}
+		$polyline  = implode(
+			' ',
+			array_map(
+				function ( $p ) {
+					return $p['x'] . ',' . $p['y'];
+				},
+				$points
+			)
+		);
+		$area_path = 'M0,' . $chart_h . ' L' . $polyline . ' L' . $chart_w . ',' . $chart_h . ' Z';
+		?>
+	<div class="erdo-craguard-trend">
+		<div class="erdo-craguard-trend__header">
+			<h2 class="erdo-craguard-trend__title">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 6"/><polyline points="15 6 21 6 21 12"/></svg>
+				Compliance Score Trend
+			</h2>
+			<span class="erdo-craguard-trend__meta">Last <?php echo esc_html( $history_count ); ?> scans</span>
+		</div>
+		<svg class="erdo-craguard-trend-svg" viewBox="0 0 <?php echo esc_attr( $chart_w ); ?> <?php echo esc_attr( $chart_h ); ?>" preserveAspectRatio="none" role="img" aria-label="Compliance score over the last <?php echo esc_attr( $history_count ); ?> scans">
+			<path class="erdo-craguard-trend-area" d="<?php echo esc_attr( $area_path ); ?>"></path>
+			<polyline class="erdo-craguard-trend-line" points="<?php echo esc_attr( $polyline ); ?>"></polyline>
+			<?php foreach ( $points as $p ) : ?>
+			<circle class="erdo-craguard-trend-dot" cx="<?php echo esc_attr( $p['x'] ); ?>" cy="<?php echo esc_attr( $p['y'] ); ?>" r="3.5" style="fill:<?php echo esc_attr( $p['color'] ); ?>">
+				<title><?php echo esc_html( $p['label'] . ' — ' . $p['score'] . '/100' ); ?></title>
+			</circle>
+			<?php endforeach; ?>
+		</svg>
+		<div class="erdo-craguard-trend__footer">
+			<span><?php echo esc_html( $points[0]['label'] ); ?></span>
+			<span><?php echo esc_html( $points[ $history_count - 1 ]['label'] ); ?></span>
+		</div>
+	</div>
+	<?php endif; ?>
+
 	<!-- ── CRA Deadline Tracker ────────────────────────────────────── -->
 	<?php
 	$dl_badge_map  = array(

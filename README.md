@@ -46,7 +46,7 @@ Two EU deadlines apply to most WordPress sites and plugins: a **Vulnerability Di
 
 **NIS2 Scanner** — checks site-level security posture against NIS2 Article 21: HTTPS, MFA, backups, WAF, activity logging, and auto-updates.
 
-**Compliance Dashboard** — animated score ring, per-framework risk counts, and actionable guidance on one screen.
+**Compliance Dashboard** — animated score ring, per-framework risk counts, a score trend chart across your scan history, and actionable guidance on one screen.
 
 **PDF Compliance Report** — a formatted, 5-section report with executive summary and prioritised recommendations, ready to hand to a client or auditor.
 
@@ -57,6 +57,8 @@ Two EU deadlines apply to most WordPress sites and plugins: a **Vulnerability Di
 **Conformity Declaration Template** — a structured self-assessment checklist covering CRA Articles 10/11/14, GDPR Articles 25/32/30, and NIS2 Articles 21/23.
 
 **Optional Patchstack integration** — check installed plugins against known CVEs using your own Patchstack API key (opt-in, off by default).
+
+**WP-CLI support** — `wp erdo-craguard scan` and `wp erdo-craguard status` for running scans from CI/CD pipelines or deployment scripts, no wp-admin required.
 
 ## Who is this for?
 

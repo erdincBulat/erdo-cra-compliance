@@ -5,6 +5,22 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added
+- Compliance score trend chart on the dashboard — each scan now records a
+  score snapshot (`Erdo_CRAGuard_Score_History`), plotted as a line chart
+  once at least two scans have run
+- WP-CLI support: `wp erdo-craguard scan [--frameworks=cra,gdpr,nis2]` and
+  `wp erdo-craguard status`
+
+### Changed
+- Scan orchestration (CRA/GDPR/NIS2 scanner invocation) consolidated into
+  `Erdo_CRAGuard_Scan_Runner`, shared by the AJAX handler, wp_cron, and the
+  new WP-CLI command instead of being duplicated in each
+
+---
+
 ## [1.0.0] — 2026-06-14
 
 ### Added
