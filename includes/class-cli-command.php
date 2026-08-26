@@ -96,59 +96,24 @@ class Erdo_CRAGuard_CLI_Command {
 	 * @param array $assoc_args Associative arguments, unused — required by the WP-CLI command signature.
 	 */
 	public function status( $args, $assoc_args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- required by the WP-CLI command signature.
-		global $wpdb;
+		$status = Erdo_CRAGuard_Score_History::get_current_status();
 
-		$last_scan = get_option( 'erdo_craguard_last_scan_at', null );
-
-		if ( ! $last_scan ) {
+		if ( ! $status['last_scan'] ) {
 			WP_CLI::log( 'No scan has been run yet. Use `wp erdo-craguard scan` to run one.' );
 			return;
 		}
 
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT scan_type, risk_level, COUNT(*) as total FROM %i WHERE scan_type IN (%s, %s, %s) GROUP BY scan_type, risk_level', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
-				$table,
-				'cra',
-				'gdpr',
-				'nis2'
-			),
-			ARRAY_A
-		);
-
-		$counts = array(
-			'cra'  => array(),
-			'gdpr' => array(),
-			'nis2' => array(),
-		);
-		$high   = 0;
-		$medium = 0;
-		foreach ( (array) $rows as $row ) {
-			if ( isset( $counts[ $row['scan_type'] ] ) ) {
-				$counts[ $row['scan_type'] ][ $row['risk_level'] ] = (int) $row['total'];
-			}
-			if ( 'high' === $row['risk_level'] ) {
-				$high += (int) $row['total'];
-			} elseif ( 'medium' === $row['risk_level'] ) {
-				$medium += (int) $row['total'];
-			}
-		}
-		$score = max( 0, 100 - ( $high * 10 ) - ( $medium * 5 ) );
-
-		WP_CLI::log( sprintf( 'Last scan: %s (%s ago)', $last_scan, human_time_diff( strtotime( $last_scan ) ) ) );
-		WP_CLI::log( sprintf( 'Compliance score: %d/100', $score ) );
+		WP_CLI::log( sprintf( 'Last scan: %s (%s ago)', $status['last_scan'], human_time_diff( strtotime( $status['last_scan'] ) ) ) );
+		WP_CLI::log( sprintf( 'Compliance score: %d/100', $status['score'] ) );
 
 		$rows_out = array();
-		foreach ( $counts as $fw => $fw_counts ) {
+		foreach ( $status['frameworks'] as $fw => $fw_counts ) {
 			$rows_out[] = array(
 				'framework' => strtoupper( $fw ),
-				'high'      => isset( $fw_counts['high'] ) ? $fw_counts['high'] : 0,
-				'medium'    => isset( $fw_counts['medium'] ) ? $fw_counts['medium'] : 0,
-				'low'       => isset( $fw_counts['low'] ) ? $fw_counts['low'] : 0,
-				'unknown'   => isset( $fw_counts['unknown'] ) ? $fw_counts['unknown'] : 0,
+				'high'      => $fw_counts['high'],
+				'medium'    => $fw_counts['medium'],
+				'low'       => $fw_counts['low'],
+				'unknown'   => $fw_counts['unknown'],
 			);
 		}
 

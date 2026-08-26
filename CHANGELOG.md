@@ -13,6 +13,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   once at least two scans have run
 - WP-CLI support: `wp erdo-craguard scan [--frameworks=cra,gdpr,nis2]` and
   `wp erdo-craguard status`
+- WordPress Abilities API integration (WP 6.9+, no-op on older core):
+  `erdo-cra-compliance/get-compliance-status`, `erdo-cra-compliance/run-scan`,
+  and `erdo-cra-compliance/get-sbom`, so AI agents and MCP adapters can read
+  compliance status, trigger a scan, and fetch the SBOM through a
+  standardised, permission-checked interface
 
 ### Changed
 - Scan orchestration (CRA/GDPR/NIS2 scanner invocation) consolidated into

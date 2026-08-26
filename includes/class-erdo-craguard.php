@@ -29,6 +29,7 @@ class Erdo_CRAGuard_Plugin {
 		$this->define_rest_hooks();
 		$this->define_public_hooks();
 		$this->define_cli_hooks();
+		$this->define_abilities_hooks();
 	}
 
 	/**
@@ -129,6 +130,18 @@ class Erdo_CRAGuard_Plugin {
 		}
 
 		WP_CLI::add_command( 'erdo-craguard', 'Erdo_CRAGuard_CLI_Command' );
+	}
+
+	/**
+	 * Register this plugin's WordPress Abilities API integration.
+	 * No-op on WordPress < 6.9 — the hooks below simply never fire there,
+	 * since the Abilities API itself doesn't exist on older core.
+	 */
+	private function define_abilities_hooks() {
+		$abilities = new Erdo_CRAGuard_Abilities();
+
+		add_action( 'wp_abilities_api_categories_init', array( $abilities, 'register_category' ) );
+		add_action( 'wp_abilities_api_init', array( $abilities, 'register_abilities' ) );
 	}
 
 	/**

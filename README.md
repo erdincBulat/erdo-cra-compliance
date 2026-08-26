@@ -60,6 +60,8 @@ Two EU deadlines apply to most WordPress sites and plugins: a **Vulnerability Di
 
 **WP-CLI support** — `wp erdo-craguard scan` and `wp erdo-craguard status` for running scans from CI/CD pipelines or deployment scripts, no wp-admin required.
 
+**WordPress Abilities API** — on WordPress 6.9+, exposes `get-compliance-status`, `run-scan`, and `get-sbom` as discoverable, permission-checked abilities, so AI agents and MCP adapters can query and act on compliance data through a standard interface. No-op on older WordPress.
+
 ## Who is this for?
 
 - **WordPress site owners in the EU** — or anyone with EU users — who need to know what the CRA actually requires before the 2026/2027 deadlines

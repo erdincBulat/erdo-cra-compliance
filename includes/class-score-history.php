@@ -90,4 +90,67 @@ class Erdo_CRAGuard_Score_History {
 		$history = get_option( self::OPTION_KEY, array() );
 		return is_array( $history ) ? $history : array();
 	}
+
+	/**
+	 * Read the current compliance score and per-framework risk counts
+	 * directly from the database, without running a new scan or touching
+	 * the history log. Shared by the WP-CLI `status` command and the
+	 * `get-compliance-status` ability.
+	 *
+	 * @return array {
+	 *     @type int|null $score      Current score (0-100), or null if no scan has run yet.
+	 *     @type string|null $last_scan Last scan timestamp (MySQL datetime), or null.
+	 *     @type array $frameworks   Per-framework ['high','medium','low','unknown'] counts, keyed 'cra'|'gdpr'|'nis2'.
+	 * }
+	 */
+	public static function get_current_status() {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT scan_type, risk_level, COUNT(*) as total FROM %i WHERE scan_type IN (%s, %s, %s) GROUP BY scan_type, risk_level', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
+				$table,
+				'cra',
+				'gdpr',
+				'nis2'
+			),
+			ARRAY_A
+		);
+
+		$empty_counts = array(
+			'high'    => 0,
+			'medium'  => 0,
+			'low'     => 0,
+			'unknown' => 0,
+		);
+		$frameworks   = array(
+			'cra'  => $empty_counts,
+			'gdpr' => $empty_counts,
+			'nis2' => $empty_counts,
+		);
+
+		$high   = 0;
+		$medium = 0;
+		foreach ( (array) $rows as $row ) {
+			if ( isset( $frameworks[ $row['scan_type'] ][ $row['risk_level'] ] ) ) {
+				$frameworks[ $row['scan_type'] ][ $row['risk_level'] ] = (int) $row['total'];
+			}
+			if ( 'high' === $row['risk_level'] ) {
+				$high += (int) $row['total'];
+			} elseif ( 'medium' === $row['risk_level'] ) {
+				$medium += (int) $row['total'];
+			}
+		}
+
+		$last_scan = get_option( 'erdo_craguard_last_scan_at', null );
+
+		return array(
+			'score'      => $last_scan ? max( 0, 100 - ( $high * 10 ) - ( $medium * 5 ) ) : null,
+			'last_scan'  => $last_scan ? $last_scan : null,
+			'frameworks' => $frameworks,
+		);
+	}
 }
