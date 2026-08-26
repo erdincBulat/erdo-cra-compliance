@@ -21,23 +21,31 @@ class Erdo_CRAGuard_Pdf_Generator {
 	// Layout — all values in mm, A4 portrait.
 	const PAGE_W    = 210;
 	const MARGIN    = 20;
-	const CONTENT_W = 170; // PAGE_W - 2 * MARGIN
+	const CONTENT_W = 170; // PAGE_W - 2 * MARGIN.
 
 	// Brand palette [R, G, B].
-	const C_NAVY   = array( 15,  23,  42 );
-	const C_BLUE   = array( 37,  99, 235 );
-	const C_RED    = array( 220, 38,  38 );
-	const C_AMBER  = array( 217, 119,  6 );
-	const C_GREEN  = array( 22,  163, 74 );
+	const C_NAVY   = array( 15, 23, 42 );
+	const C_BLUE   = array( 37, 99, 235 );
+	const C_RED    = array( 220, 38, 38 );
+	const C_AMBER  = array( 217, 119, 6 );
+	const C_GREEN  = array( 22, 163, 74 );
 	const C_GRAY   = array( 100, 116, 139 );
 	const C_SILVER = array( 241, 245, 249 );
 	const C_WHITE  = array( 255, 255, 255 );
-	const C_DARK   = array( 30,  41,  59 );
+	const C_DARK   = array( 30, 41, 59 );
 
-	/** @var FPDF */
+	/**
+	 * FPDF instance for the current report.
+	 *
+	 * @var FPDF
+	 */
 	private $pdf;
 
-	/** @var array Aggregated scan data passed to all page builders. */
+	/**
+	 * Aggregated scan data passed to all page builders.
+	 *
+	 * @var array
+	 */
 	private $data;
 
 	/**
@@ -97,7 +105,8 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 		if ( $rows ) {
 			foreach ( $rows as $row ) {
-				$row['findings_data'] = json_decode( $row['findings'], true ) ?: array();
+				$decoded_findings     = json_decode( $row['findings'], true );
+				$row['findings_data'] = $decoded_findings ? $decoded_findings : array();
 				if ( 'cra' === $row['scan_type'] ) {
 					$cra_rows[] = $row;
 				} elseif ( 'gdpr' === $row['scan_type'] ) {
@@ -106,11 +115,16 @@ class Erdo_CRAGuard_Pdf_Generator {
 			}
 		}
 
-		$counts = array( 'high' => 0, 'medium' => 0, 'low' => 0, 'unknown' => 0 );
+		$counts = array(
+			'high'    => 0,
+			'medium'  => 0,
+			'low'     => 0,
+			'unknown' => 0,
+		);
 		foreach ( $cra_rows as $row ) {
 			$lvl = isset( $row['risk_level'] ) ? $row['risk_level'] : 'unknown';
 			if ( isset( $counts[ $lvl ] ) ) {
-				$counts[ $lvl ]++;
+				++$counts[ $lvl ];
 			}
 		}
 
@@ -124,11 +138,13 @@ class Erdo_CRAGuard_Pdf_Generator {
 			? $settings['active_frameworks']
 			: array( 'cra', 'gdpr', 'nis2' );
 
+		$last_scan_display = $last_scan ? $last_scan : 'Not yet scanned';
+
 		return array(
 			'site_name'    => get_bloginfo( 'name' ),
 			'site_url'     => get_site_url(),
 			'generated_at' => wp_date( 'Y-m-d H:i:s' ) . ' UTC',
-			'last_scan'    => $last_scan ?: 'Not yet scanned',
+			'last_scan'    => $last_scan_display,
 			'score'        => $score,
 			'frameworks'   => $frameworks,
 			'risk_counts'  => $counts,
@@ -139,6 +155,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 	// ── Pages ────────────────────────────────────────────────────────────
 
+	/**
+	 * Render the cover page.
+	 */
 	private function add_cover() {
 		$this->pdf->AddPage();
 		$d     = $this->data;
@@ -151,7 +170,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->text_color( self::C_BLUE );
 		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
 		$this->pdf->SetXY( self::MARGIN, 13 );
-		$this->pdf->Cell( self::CONTENT_W, 5, 'ERDO CRAGUARD', 0, 1, 'L' );
+		$this->pdf->Cell( self::CONTENT_W, 5, 'ERDO CRA COMPLIANCE', 0, 1, 'L' );
 
 		$this->text_color( self::C_WHITE );
 		$this->pdf->SetFont( 'Helvetica', 'B', 26 );
@@ -168,12 +187,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 		// Site details block.
 		$this->text_color( self::C_DARK );
-		$y = 74;
+		$y  = 74;
 		$lw = 32;
 
 		$detail_rows = array(
-			array( 'Site',      $d['site_name'] ),
-			array( 'URL',       $d['site_url'] ),
+			array( 'Site', $d['site_name'] ),
+			array( 'URL', $d['site_url'] ),
 			array( 'Generated', $d['generated_at'] ),
 			array( 'Last Scan', $d['last_scan'] ),
 		);
@@ -219,11 +238,14 @@ class Erdo_CRAGuard_Pdf_Generator {
 			$this->text_color( self::C_DARK );
 			$this->pdf->SetFont( 'Helvetica', '', 9 );
 			$this->pdf->SetXY( self::MARGIN + 80, $y_box + 26 );
-			$this->pdf->Cell( 85, 6,
+			$this->pdf->Cell(
+				85,
+				6,
 				'HIGH: ' . $d['risk_counts']['high'] .
 				'   MEDIUM: ' . $d['risk_counts']['medium'] .
 				'   LOW: ' . $d['risk_counts']['low'],
-				0, 1
+				0,
+				1
 			);
 		} else {
 			$this->text_color( self::C_GRAY );
@@ -233,7 +255,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 		}
 
 		// Frameworks in scope.
-		$fw_labels = array( 'cra' => 'EU Cyber Resilience Act', 'gdpr' => 'GDPR', 'nis2' => 'NIS2' );
+		$fw_labels = array(
+			'cra'  => 'EU Cyber Resilience Act',
+			'gdpr' => 'GDPR',
+			'nis2' => 'NIS2',
+		);
 		$fw_str    = array();
 		foreach ( $d['frameworks'] as $fw ) {
 			$fw_str[] = isset( $fw_labels[ $fw ] ) ? $fw_labels[ $fw ] : strtoupper( $fw );
@@ -246,6 +272,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->add_page_footer();
 	}
 
+	/**
+	 * Render the executive summary page.
+	 */
 	private function add_executive_summary() {
 		$this->pdf->AddPage();
 		$d = $this->data;
@@ -266,12 +295,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 		// Risk breakdown.
 		$this->subsection_header( 'Risk Breakdown' );
 		$this->pdf->Ln( 2 );
-		$total = count( $d['cra_rows'] );
+		$total  = count( $d['cra_rows'] );
 		$levels = array(
-			'high'    => array( 'HIGH',    self::C_RED   ),
-			'medium'  => array( 'MEDIUM',  self::C_AMBER ),
-			'low'     => array( 'LOW',     self::C_GREEN ),
-			'unknown' => array( 'UNKNOWN', self::C_GRAY  ),
+			'high'    => array( 'HIGH', self::C_RED ),
+			'medium'  => array( 'MEDIUM', self::C_AMBER ),
+			'low'     => array( 'LOW', self::C_GREEN ),
+			'unknown' => array( 'UNKNOWN', self::C_GRAY ),
 		);
 		foreach ( $levels as $key => $meta ) {
 			$cnt = isset( $d['risk_counts'][ $key ] ) ? (int) $d['risk_counts'][ $key ] : 0;
@@ -294,6 +323,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->add_page_footer();
 	}
 
+	/**
+	 * Render the CRA plugin risk assessment page(s).
+	 */
 	private function add_cra_section() {
 		$this->pdf->AddPage();
 		$d = $this->data;
@@ -308,7 +340,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 			return;
 		}
 
-		// Columns: Plugin(68), Version(18), Risk(22), Key Finding(62).
+		// Column widths in mm: Plugin, Version, Risk, then Key Finding.
 		$cols = array( 68, 18, 22, 62 );
 		$this->table_row_header( array( 'Plugin', 'Version', 'Risk', 'Key Finding' ), $cols );
 
@@ -323,9 +355,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 			}
 
 			$fd      = $row['findings_data'];
-			$name    = isset( $fd['plugin_name'] )    ? $fd['plugin_name']    : $row['plugin_slug'];
+			$name    = isset( $fd['plugin_name'] ) ? $fd['plugin_name'] : $row['plugin_slug'];
 			$version = isset( $fd['plugin_version'] ) ? $fd['plugin_version'] : '';
-			$reasons = isset( $fd['reasons'] )        ? $fd['reasons']        : array();
+			$reasons = isset( $fd['reasons'] ) ? $fd['reasons'] : array();
 			$finding = ! empty( $reasons ) ? $this->truncate( $reasons[0], 78 ) : 'No issues detected.';
 
 			$this->cra_table_row(
@@ -343,15 +375,21 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->text_color( self::C_GRAY );
 		$this->pdf->SetFont( 'Helvetica', 'I', 7 );
 		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->MultiCell( self::CONTENT_W, 4,
+		$this->pdf->MultiCell(
+			self::CONTENT_W,
+			4,
 			'HIGH: 1+ critical signal detected (stale >2yr, WP lag >=2 major, or EOL PHP). ' .
 			'MEDIUM: 1+ moderate signal. LOW: no signals. UNKNOWN: no WP.org data.',
-			0, 'L'
+			0,
+			'L'
 		);
 
 		$this->add_page_footer();
 	}
 
+	/**
+	 * Render the GDPR findings page.
+	 */
 	private function add_gdpr_section() {
 		$this->pdf->AddPage();
 		$d = $this->data;
@@ -366,9 +404,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 		$gf      = $d['gdpr_rows'][0]['findings_data'];
 		$scripts = isset( $gf['third_party_scripts'] ) ? $gf['third_party_scripts'] : array();
-		$forms   = isset( $gf['form_plugins'] )        ? $gf['form_plugins']        : array();
-		$consent = isset( $gf['consent_plugin'] )      ? $gf['consent_plugin']      : array();
-		$summary = isset( $gf['summary'] )             ? $gf['summary']             : array();
+		$forms   = isset( $gf['form_plugins'] ) ? $gf['form_plugins'] : array();
+		$consent = isset( $gf['consent_plugin'] ) ? $gf['consent_plugin'] : array();
+		$summary = isset( $gf['summary'] ) ? $gf['summary'] : array();
 
 		// 1. Third-party scripts.
 		$this->subsection_header( '1. Third-Party Services' );
@@ -381,7 +419,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 			$alt = false;
 			foreach ( $scripts as $s ) {
 				$svc    = isset( $s['service'] ) ? $s['service'] : 'unknown';
-				$handle = isset( $s['handle'] )  ? $s['handle']  : '';
+				$handle = isset( $s['handle'] ) ? $s['handle'] : '';
 				$this->table_row(
 					array( $this->enc( $svc ), $this->enc( $this->truncate( $handle, 60 ) ) ),
 					$sw,
@@ -431,6 +469,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->add_page_footer();
 	}
 
+	/**
+	 * Render the recommendations and action plan page.
+	 */
 	private function add_recommendations() {
 		$this->pdf->AddPage();
 		$d = $this->data;
@@ -445,7 +486,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$high_names = array();
 		foreach ( $d['cra_rows'] as $row ) {
 			if ( 'high' === $row['risk_level'] ) {
-				$n = isset( $row['findings_data']['plugin_name'] )
+				$n            = isset( $row['findings_data']['plugin_name'] )
 					? $row['findings_data']['plugin_name']
 					: $row['plugin_slug'];
 				$high_names[] = $n;
@@ -476,7 +517,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'HIGH',
 			'color'    => self::C_AMBER,
-			'text'     => 'Publish your Vulnerability Disclosure Policy before September 11, 2026 (CRA Article 14). Generate one in CRAGuard > Developer Tools.',
+			'text'     => 'Publish your Vulnerability Disclosure Policy before September 11, 2026 (CRA Article 14). Generate one in Erdo CRA Compliance > Developer Tools.',
 		);
 
 		$items[] = array(
@@ -501,7 +542,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'LOW',
 			'color'    => self::C_GREEN,
-			'text'     => 'Schedule weekly automated scans via CRAGuard > Settings to monitor compliance drift.',
+			'text'     => 'Schedule weekly automated scans via Erdo CRA Compliance > Settings to monitor compliance drift.',
 		);
 
 		foreach ( $items as $item ) {
@@ -532,11 +573,13 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->SetFont( 'Helvetica', 'I', 7 );
 		$this->pdf->SetX( self::MARGIN );
 		$this->pdf->MultiCell(
-			self::CONTENT_W, 3.5,
+			self::CONTENT_W,
+			3.5,
 			'Disclaimer: This report is generated by automated analysis and does not constitute legal advice. ' .
 			'Compliance assessments should be reviewed by a qualified legal or compliance professional before making regulatory decisions. ' .
 			'Generated by Erdo CRA Compliance v' . ERDO_CRAGUARD_VERSION . '.',
-			0, 'L'
+			0,
+			'L'
 		);
 
 		$this->add_page_footer();
@@ -544,6 +587,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 	// ── Drawing helpers ──────────────────────────────────────────────────
 
+	/**
+	 * Draw a full-width navy section title band.
+	 *
+	 * @param string $title Section title text.
+	 */
 	private function section_header( $title ) {
 		$this->fill( self::C_NAVY );
 		$this->pdf->Rect( self::MARGIN, $this->pdf->GetY(), self::CONTENT_W, 10, 'F' );
@@ -555,6 +603,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->Ln( 3 );
 	}
 
+	/**
+	 * Draw a subsection title with an underline rule.
+	 *
+	 * @param string $title Subsection title text.
+	 */
 	private function subsection_header( $title ) {
 		$this->text_color( self::C_NAVY );
 		$this->pdf->SetFont( 'Helvetica', 'B', 10 );
@@ -567,6 +620,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Render a wrapped paragraph of body text.
+	 *
+	 * @param string $text Paragraph text.
+	 */
 	private function body_text( $text ) {
 		$this->text_color( self::C_DARK );
 		$this->pdf->SetFont( 'Helvetica', '', 9 );
@@ -574,6 +632,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->MultiCell( self::CONTENT_W, 5, $text, 0, 'L' );
 	}
 
+	/**
+	 * Render a single bulleted line item.
+	 *
+	 * @param string $text Item text.
+	 */
 	private function bullet_item( $text ) {
 		$this->text_color( self::C_DARK );
 		$this->pdf->SetFont( 'Helvetica', '', 9 );
@@ -582,6 +645,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->MultiCell( self::CONTENT_W - 8, 5, $text, 0, 'L' );
 	}
 
+	/**
+	 * Render a navy table header row.
+	 *
+	 * @param array $cells   Header cell labels.
+	 * @param array $widths  Column widths in mm, matched by index to $cells.
+	 */
 	private function table_row_header( $cells, $widths ) {
 		$this->fill( self::C_NAVY );
 		$this->text_color( self::C_WHITE );
@@ -595,6 +664,13 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Render a plain data row, optionally shaded for zebra striping.
+	 *
+	 * @param array $cells   Cell values.
+	 * @param array $widths  Column widths in mm, matched by index to $cells.
+	 * @param bool  $alt     Whether to use the alternate (shaded) background.
+	 */
 	private function table_row( $cells, $widths, $alt = false ) {
 		$bg = $alt ? self::C_SILVER : self::C_WHITE;
 		$this->fill( $bg );
@@ -609,6 +685,16 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Render one row of the CRA plugin risk table, with a colored risk cell.
+	 *
+	 * @param string $name       Plugin display name.
+	 * @param string $version    Plugin version string.
+	 * @param string $risk_level One of 'high', 'medium', 'low', 'unknown'.
+	 * @param string $finding    Truncated top finding text.
+	 * @param array  $cols       Column widths in mm.
+	 * @param bool   $alt        Whether to use the alternate (shaded) background.
+	 */
 	private function cra_table_row( $name, $version, $risk_level, $finding, $cols, $alt = false ) {
 		$risk_colors = array(
 			'high'    => self::C_RED,
@@ -616,14 +702,14 @@ class Erdo_CRAGuard_Pdf_Generator {
 			'low'     => self::C_GREEN,
 			'unknown' => self::C_GRAY,
 		);
-		$rc = isset( $risk_colors[ $risk_level ] ) ? $risk_colors[ $risk_level ] : self::C_GRAY;
-		$bg = $alt ? self::C_SILVER : self::C_WHITE;
+		$rc          = isset( $risk_colors[ $risk_level ] ) ? $risk_colors[ $risk_level ] : self::C_GRAY;
+		$bg          = $alt ? self::C_SILVER : self::C_WHITE;
 
 		$this->fill( $bg );
 		$this->text_color( self::C_DARK );
 		$this->pdf->SetFont( 'Helvetica', '', 8 );
 		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( $cols[0], 6, $name,    1, 0, 'L', true );
+		$this->pdf->Cell( $cols[0], 6, $name, 1, 0, 'L', true );
 		$this->pdf->Cell( $cols[1], 6, $version, 1, 0, 'C', true );
 
 		$this->fill( $rc );
@@ -638,6 +724,14 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Render one labeled horizontal bar in the risk breakdown chart.
+	 *
+	 * @param string $label Row label (e.g. "HIGH").
+	 * @param int    $count Count for this risk level.
+	 * @param int    $total Total plugins assessed, for the bar fill ratio.
+	 * @param array  $color RGB triple for the filled portion of the bar.
+	 */
 	private function risk_bar_row( $label, $count, $total, $color ) {
 		$bar_w  = self::CONTENT_W - 45 - 18;
 		$filled = $total > 0 ? (int) round( ( $count / $total ) * $bar_w ) : 0;
@@ -663,6 +757,13 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Render one prioritized recommendation row with a colored priority badge.
+	 *
+	 * @param string $priority Priority label (e.g. "CRITICAL", "HIGH").
+	 * @param array  $color    RGB triple for the priority badge.
+	 * @param string $text     Recommendation body text.
+	 */
 	private function recommendation_row( $priority, $color, $text ) {
 		$y = $this->pdf->GetY();
 		$this->fill( $color );
@@ -679,6 +780,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->MultiCell( self::CONTENT_W - 25, 5, $text, 0, 'L' );
 	}
 
+	/**
+	 * Render a colored callout bar (e.g. consent status).
+	 *
+	 * @param string $text  Notice text.
+	 * @param array  $color RGB triple for the accent bar and text.
+	 */
 	private function colored_notice( $text, $color ) {
 		$y = $this->pdf->GetY();
 		$this->fill( $color );
@@ -692,6 +799,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->reset_colors();
 	}
 
+	/**
+	 * Draw the footer rule, plugin version, and page number on the current page.
+	 */
 	private function add_page_footer() {
 		$this->text_color( self::C_GRAY );
 		$this->draw_color( array( 203, 213, 225 ) );
@@ -706,6 +816,11 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 	// ── Key findings ─────────────────────────────────────────────────────
 
+	/**
+	 * Build the short list of headline findings shown on the summary page.
+	 *
+	 * @return string[] Human-readable finding strings.
+	 */
 	private function build_key_findings() {
 		$out = array();
 		$d   = $this->data;
@@ -747,7 +862,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 
 	// ── Utility ──────────────────────────────────────────────────────────
 
-	/** Convert UTF-8 to ISO-8859-1 (FPDF built-in font encoding). */
+	/**
+	 * Convert UTF-8 to ISO-8859-1 (FPDF built-in font encoding).
+	 *
+	 * @param string $str Source string, assumed UTF-8.
+	 * @return string ISO-8859-1 encoded string, or '' if $str isn't a string.
+	 */
 	private function enc( $str ) {
 		if ( ! is_string( $str ) ) {
 			return '';
@@ -755,9 +875,17 @@ class Erdo_CRAGuard_Pdf_Generator {
 		if ( function_exists( 'mb_convert_encoding' ) ) {
 			return mb_convert_encoding( $str, 'ISO-8859-1', 'UTF-8' );
 		}
-		return iconv( 'UTF-8', 'ISO-8859-1//TRANSLIT', $str ) ?: $str;
+		$converted = iconv( 'UTF-8', 'ISO-8859-1//TRANSLIT', $str );
+		return $converted ? $converted : $str;
 	}
 
+	/**
+	 * Truncate a string to a maximum length, appending a period if cut.
+	 *
+	 * @param string $str Source string.
+	 * @param int    $max Maximum length in characters.
+	 * @return string Truncated string.
+	 */
 	private function truncate( $str, $max ) {
 		if ( ! is_string( $str ) || mb_strlen( $str ) <= $max ) {
 			return (string) $str;
@@ -765,18 +893,36 @@ class Erdo_CRAGuard_Pdf_Generator {
 		return mb_substr( $str, 0, $max - 1 ) . '.';
 	}
 
+	/**
+	 * Set the FPDF fill color.
+	 *
+	 * @param array $c RGB triple.
+	 */
 	private function fill( array $c ) {
 		$this->pdf->SetFillColor( $c[0], $c[1], $c[2] );
 	}
 
+	/**
+	 * Set the FPDF text color.
+	 *
+	 * @param array $c RGB triple.
+	 */
 	private function text_color( array $c ) {
 		$this->pdf->SetTextColor( $c[0], $c[1], $c[2] );
 	}
 
+	/**
+	 * Set the FPDF line/border draw color.
+	 *
+	 * @param array $c RGB triple.
+	 */
 	private function draw_color( array $c ) {
 		$this->pdf->SetDrawColor( $c[0], $c[1], $c[2] );
 	}
 
+	/**
+	 * Reset fill, text, and draw colors to the default palette.
+	 */
 	private function reset_colors() {
 		$this->pdf->SetFillColor( 255, 255, 255 );
 		$this->pdf->SetTextColor( 30, 41, 59 );

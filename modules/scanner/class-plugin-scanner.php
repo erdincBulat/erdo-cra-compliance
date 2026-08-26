@@ -28,9 +28,16 @@ class Erdo_CRAGuard_Plugin_Scanner {
 	/** Timeout for each WP.org HTTP request in seconds. */
 	const HTTP_TIMEOUT = 5;
 
-	/** @var Erdo_CRAGuard_Risk_Scorer */
+	/**
+	 * Risk scoring engine used to evaluate each scanned plugin.
+	 *
+	 * @var Erdo_CRAGuard_Risk_Scorer
+	 */
 	private $scorer;
 
+	/**
+	 * Set up the risk scorer used by this scanner.
+	 */
 	public function __construct() {
 		$this->scorer = new Erdo_CRAGuard_Risk_Scorer();
 	}
@@ -64,7 +71,7 @@ class Erdo_CRAGuard_Plugin_Scanner {
 				$clean_data = ( is_array( $wporg ) && ! isset( $wporg['__erdo_wp_status__'] ) )
 					? $wporg
 					: array();
-				$assessed = $this->scorer->score( $clean_data );
+				$assessed   = $this->scorer->score( $clean_data );
 			}
 
 			$results[] = array(
@@ -78,11 +85,11 @@ class Erdo_CRAGuard_Plugin_Scanner {
 					'reasons'        => $assessed['reasons'],
 					'score'          => $assessed['score'],
 					'meta'           => ( is_array( $wporg ) && ! isset( $wporg['__erdo_wp_status__'] ) ) ? array(
-						'last_updated'    => isset( $wporg['last_updated'] )    ? $wporg['last_updated']    : '',
-						'tested'          => isset( $wporg['tested'] )          ? $wporg['tested']          : '',
-						'requires_php'    => isset( $wporg['requires_php'] )    ? $wporg['requires_php']    : '',
+						'last_updated'    => isset( $wporg['last_updated'] ) ? $wporg['last_updated'] : '',
+						'tested'          => isset( $wporg['tested'] ) ? $wporg['tested'] : '',
+						'requires_php'    => isset( $wporg['requires_php'] ) ? $wporg['requires_php'] : '',
 						'active_installs' => isset( $wporg['active_installs'] ) ? $wporg['active_installs'] : 0,
-						'support_url'     => isset( $wporg['support_url'] )     ? $wporg['support_url']     : '',
+						'support_url'     => isset( $wporg['support_url'] ) ? $wporg['support_url'] : '',
 					) : null,
 				),
 			);
@@ -112,7 +119,7 @@ class Erdo_CRAGuard_Plugin_Scanner {
 				continue;
 			}
 
-			// "slug/main.php" → "slug";  "single-file.php" → "single-file"
+			// Derive the plugin slug: directory name for a folder plugin, filename for a single-file plugin.
 			$slug            = strpos( $plugin_file, '/' ) !== false
 				? dirname( $plugin_file )
 				: basename( $plugin_file, '.php' );
@@ -127,7 +134,7 @@ class Erdo_CRAGuard_Plugin_Scanner {
 	 *
 	 * Returns null if the plugin is not on WP.org or the request fails.
 	 *
-	 * @param  string     $slug Plugin slug.
+	 * @param  string $slug Plugin slug.
 	 * @return array|null WP.org API response, or null on failure.
 	 */
 	public function fetch_wporg_metadata( $slug ) {

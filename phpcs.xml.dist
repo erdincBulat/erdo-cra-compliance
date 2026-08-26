@@ -15,6 +15,10 @@
     <rule ref="WordPress">
         <!-- Allow short array syntax -->
         <exclude name="Generic.Arrays.DisallowShortArraySyntax"/>
+        <!-- Class files are named class-{short-name}.php with the Erdo_CRAGuard_
+             prefix stripped, matched by the autoloader in erdo-cra-compliance.php.
+             This is intentional and documented in CLAUDE.md, not a naming mistake. -->
+        <exclude name="WordPress.Files.FileName"/>
     </rule>
     <rule ref="WordPress-Extra"/>
     <rule ref="WordPress-Docs"/>
@@ -26,16 +30,35 @@
     <!-- Plugin-specific overrides -->
     <rule ref="WordPress.WP.I18n">
         <properties>
-            <property name="text_domain" type="array" value="erdo-craguard"/>
+            <property name="text_domain" type="array">
+                <element value="erdo-cra-compliance"/>
+            </property>
         </properties>
     </rule>
 
     <rule ref="WordPress.NamingConventions.PrefixAllGlobals">
         <properties>
-            <property name="prefixes" type="array" value="erdo_craguard,Erdo_CRAGuard,ERDO_CRAGUARD"/>
+            <property name="prefixes" type="array">
+                <element value="erdo_craguard"/>
+                <element value="Erdo_CRAGuard"/>
+                <element value="ERDO_CRAGUARD"/>
+            </property>
         </properties>
     </rule>
 
     <!-- Minimum WP version -->
     <config name="minimum_supported_wp_version" value="6.5"/>
+
+    <!-- Custom capabilities registered in includes/class-capabilities.php -->
+    <rule ref="WordPress.WP.Capabilities">
+        <properties>
+            <property name="custom_capabilities" type="array">
+                <element value="erdo_craguard_view_dashboard"/>
+                <element value="erdo_craguard_run_scan"/>
+                <element value="erdo_craguard_manage_settings"/>
+                <element value="erdo_craguard_export_reports"/>
+                <element value="erdo_craguard_view_technical"/>
+            </property>
+        </properties>
+    </rule>
 </ruleset>

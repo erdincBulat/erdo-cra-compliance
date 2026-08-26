@@ -55,8 +55,8 @@ class Erdo_CRAGuard_Admin_Ajax {
 		$raw_frameworks = isset( $_POST['frameworks'] )
 			? array_map( 'sanitize_key', wp_unslash( (array) $_POST['frameworks'] ) )
 			: array( 'cra', 'gdpr', 'nis2' );
-		$allowed    = array( 'cra', 'gdpr', 'nis2' );
-		$frameworks = array_values( array_intersect( $raw_frameworks, $allowed ) );
+		$allowed        = array( 'cra', 'gdpr', 'nis2' );
+		$frameworks     = array_values( array_intersect( $raw_frameworks, $allowed ) );
 
 		if ( empty( $frameworks ) ) {
 			$frameworks = array( 'cra', 'gdpr', 'nis2' );
@@ -146,7 +146,7 @@ class Erdo_CRAGuard_Admin_Ajax {
 				continue;
 			}
 
-			$slug   = strpos( $plugin_file, '/' ) !== false
+			$slug = strpos( $plugin_file, '/' ) !== false
 				? dirname( $plugin_file )
 				: basename( $plugin_file, '.php' );
 
@@ -327,11 +327,13 @@ class Erdo_CRAGuard_Admin_Ajax {
 
 		update_option( 'erdo_craguard_checklist_state', $state );
 
-		wp_send_json_success( array(
-			'item_id'   => $item_id,
-			'checked'   => $checked,
-			'completed' => count( $state ),
-		) );
+		wp_send_json_success(
+			array(
+				'item_id'   => $item_id,
+				'checked'   => $checked,
+				'completed' => count( $state ),
+			)
+		);
 	}
 
 	/**
@@ -340,6 +342,10 @@ class Erdo_CRAGuard_Admin_Ajax {
 	 *
 	 * Generates the compliance PDF, saves it to the uploads directory,
 	 * and returns the URL for the JS to trigger a browser download.
+	 *
+	 * @throws Exception If FPDF is unavailable, the uploads directory can't be
+	 *                    created, or the PDF file isn't written — caught below
+	 *                    and returned as a JSON error.
 	 */
 	public function handle_download_pdf() {
 		check_ajax_referer( 'erdo_craguard_download_pdf', 'nonce' );
@@ -399,7 +405,7 @@ class Erdo_CRAGuard_Admin_Ajax {
 		}
 
 		$vuln_key = isset( $_POST['vuln_key'] ) ? sanitize_key( wp_unslash( $_POST['vuln_key'] ) ) : '';
-		$stage    = isset( $_POST['stage'] )    ? sanitize_key( wp_unslash( $_POST['stage'] ) )    : '';
+		$stage    = isset( $_POST['stage'] ) ? sanitize_key( wp_unslash( $_POST['stage'] ) ) : '';
 
 		$allowed_stages = array( 'early_warning', 'notification', 'final_report' );
 
@@ -407,9 +413,9 @@ class Erdo_CRAGuard_Admin_Ajax {
 			wp_send_json_error( array( 'message' => 'Invalid parameters.' ), 400 );
 		}
 
-		$store    = get_option( 'erdo_craguard_vuln_reports', array() );
-		$now      = current_time( 'mysql' );
-		$field    = $stage . '_at'; // e.g. 'early_warning_at'
+		$store = get_option( 'erdo_craguard_vuln_reports', array() );
+		$now   = current_time( 'mysql' );
+		$field = $stage . '_at'; // e.g. 'early_warning_at'.
 
 		if ( ! isset( $store[ $vuln_key ] ) ) {
 			$store[ $vuln_key ] = array();

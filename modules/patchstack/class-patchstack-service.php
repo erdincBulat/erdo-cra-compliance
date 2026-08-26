@@ -31,14 +31,21 @@ class Erdo_CRAGuard_Patchstack_Service {
 	/** Transient TTL for cached vulnerability responses (6 hours). */
 	const CACHE_TTL = 21600;
 
-	/** @var string Decoded API key, empty string if not configured. */
+	/**
+	 * Decoded API key, empty string if not configured.
+	 *
+	 * @var string
+	 */
 	private $api_key = '';
 
+	/**
+	 * Load and decode the configured Patchstack API key, if any.
+	 */
 	public function __construct() {
-		$settings  = get_option( 'erdo_craguard_settings', array() );
-		$raw       = isset( $settings['patchstack_key'] ) ? $settings['patchstack_key'] : '';
+		$settings = get_option( 'erdo_craguard_settings', array() );
+		$raw      = isset( $settings['patchstack_key'] ) ? $settings['patchstack_key'] : '';
 		if ( $raw ) {
-			$decoded = base64_decode( $raw, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+			$decoded       = base64_decode( $raw, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 			$this->api_key = ( false !== $decoded ) ? sanitize_text_field( $decoded ) : '';
 		}
 	}
@@ -116,9 +123,9 @@ class Erdo_CRAGuard_Patchstack_Service {
 		$results = array();
 
 		foreach ( $plugins as $plugin ) {
-			$slug    = isset( $plugin['slug'] )    ? $plugin['slug']    : '';
+			$slug    = isset( $plugin['slug'] ) ? $plugin['slug'] : '';
 			$version = isset( $plugin['version'] ) ? $plugin['version'] : '';
-			$name    = isset( $plugin['name'] )    ? $plugin['name']    : $slug;
+			$name    = isset( $plugin['name'] ) ? $plugin['name'] : $slug;
 
 			if ( empty( $slug ) ) {
 				continue;
@@ -141,13 +148,13 @@ class Erdo_CRAGuard_Patchstack_Service {
 					'findings'       => array(
 						'plugin_name'    => $name,
 						'plugin_version' => $version,
-						'vuln_id'        => isset( $vuln['id'] )          ? $vuln['id']          : '',
-						'vuln_title'     => isset( $vuln['title'] )        ? $vuln['title']       : 'Unknown vulnerability',
-						'cve'            => isset( $vuln['cve'] )          ? $vuln['cve']         : '',
-						'cvss'           => isset( $vuln['cvss'] )         ? (float) $vuln['cvss'] : null,
-						'fixed_in'       => isset( $vuln['fixed_in'] )     ? $vuln['fixed_in']    : '',
+						'vuln_id'        => isset( $vuln['id'] ) ? $vuln['id'] : '',
+						'vuln_title'     => isset( $vuln['title'] ) ? $vuln['title'] : 'Unknown vulnerability',
+						'cve'            => isset( $vuln['cve'] ) ? $vuln['cve'] : '',
+						'cvss'           => isset( $vuln['cvss'] ) ? (float) $vuln['cvss'] : null,
+						'fixed_in'       => isset( $vuln['fixed_in'] ) ? $vuln['fixed_in'] : '',
 						'patched'        => isset( $vuln['fixed_in'] ) && ! empty( $vuln['fixed_in'] ),
-						'references'     => isset( $vuln['references'] )   ? (array) $vuln['references'] : array(),
+						'references'     => isset( $vuln['references'] ) ? (array) $vuln['references'] : array(),
 						'reasons'        => array( $this->build_reason( $vuln, $version ) ),
 						'score'          => $this->cvss_to_score( isset( $vuln['cvss'] ) ? (float) $vuln['cvss'] : 0.0 ),
 					),
@@ -261,7 +268,7 @@ class Erdo_CRAGuard_Patchstack_Service {
 	/**
 	 * Map CVSS score to our internal risk level.
 	 *
-	 * @param  float  $cvss CVSS base score (0.0–10.0).
+	 * @param  float $cvss CVSS base score (0.0–10.0).
 	 * @return string       'high' | 'medium' | 'low' | 'unknown'
 	 */
 	private function map_cvss_to_risk( $cvss ) {
@@ -295,9 +302,9 @@ class Erdo_CRAGuard_Patchstack_Service {
 	 * @return string
 	 */
 	private function build_reason( array $vuln, $version ) {
-		$title    = isset( $vuln['title'] )    ? $vuln['title']    : 'Unknown vulnerability';
-		$cve      = isset( $vuln['cve'] )      ? ' (' . $vuln['cve'] . ')' : '';
-		$cvss     = isset( $vuln['cvss'] )     ? ' — CVSS ' . number_format( (float) $vuln['cvss'], 1 ) : '';
+		$title    = isset( $vuln['title'] ) ? $vuln['title'] : 'Unknown vulnerability';
+		$cve      = isset( $vuln['cve'] ) ? ' (' . $vuln['cve'] . ')' : '';
+		$cvss     = isset( $vuln['cvss'] ) ? ' — CVSS ' . number_format( (float) $vuln['cvss'], 1 ) : '';
 		$fixed_in = isset( $vuln['fixed_in'] ) && $vuln['fixed_in']
 			? ' Fixed in v' . $vuln['fixed_in'] . '. Update immediately.'
 			: ' No patch available yet.';

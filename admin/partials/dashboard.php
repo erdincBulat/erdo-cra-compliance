@@ -25,13 +25,17 @@ $risk_rows = $wpdb->get_results(
 	ARRAY_A
 );
 
-$counts = array( 'cra' => array(), 'gdpr' => array(), 'nis2' => array() );
+$counts = array(
+	'cra'  => array(),
+	'gdpr' => array(),
+	'nis2' => array(),
+);
 if ( $risk_rows ) {
 	foreach ( $risk_rows as $row ) {
-		$type  = $row['scan_type'];
-		$level = $row['risk_level'];
-		if ( isset( $counts[ $type ] ) ) {
-			$counts[ $type ][ $level ] = (int) $row['total'];
+		$scan_type = $row['scan_type'];
+		$level     = $row['risk_level'];
+		if ( isset( $counts[ $scan_type ] ) ) {
+			$counts[ $scan_type ][ $level ] = (int) $row['total'];
 		}
 	}
 }
@@ -40,7 +44,7 @@ if ( $risk_rows ) {
 $total_high   = 0;
 $total_medium = 0;
 foreach ( $counts as $fw_counts ) {
-	$total_high   += isset( $fw_counts['high'] )   ? $fw_counts['high']   : 0;
+	$total_high   += isset( $fw_counts['high'] ) ? $fw_counts['high'] : 0;
 	$total_medium += isset( $fw_counts['medium'] ) ? $fw_counts['medium'] : 0;
 }
 $compliance_score = $last_scan
@@ -48,10 +52,10 @@ $compliance_score = $last_scan
 	: null;
 
 // Patchstack vulnerability data.
-$ps_vuln_count    = (int) get_option( 'erdo_craguard_patchstack_vuln_count', -1 );
-$ps_last_scan     = get_option( 'erdo_craguard_last_patchstack_scan_at', null );
-$ps_settings      = get_option( 'erdo_craguard_settings', array() );
-$ps_key_set       = ! empty( $ps_settings['patchstack_key'] );
+$ps_vuln_count = (int) get_option( 'erdo_craguard_patchstack_vuln_count', -1 );
+$ps_last_scan  = get_option( 'erdo_craguard_last_patchstack_scan_at', null );
+$ps_settings   = get_option( 'erdo_craguard_settings', array() );
+$ps_key_set    = ! empty( $ps_settings['patchstack_key'] );
 
 // Pull Patchstack rows from DB.
 $ps_vulns = array();
@@ -60,23 +64,28 @@ if ( $ps_key_set && $ps_last_scan ) {
 	$ps_rows = $wpdb->get_results(
 		$wpdb->prepare(
 			'SELECT plugin_slug, risk_level, findings FROM %i WHERE scan_type = %s ORDER BY FIELD(risk_level, %s, %s, %s, %s), plugin_slug',
-			$table, 'patchstack', 'high', 'medium', 'low', 'unknown'
+			$table,
+			'patchstack',
+			'high',
+			'medium',
+			'low',
+			'unknown'
 		), // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
 		ARRAY_A
 	);
 	if ( $ps_rows ) {
 		foreach ( $ps_rows as $row ) {
-			$findings     = json_decode( $row['findings'], true );
-			$ps_vulns[]   = array(
+			$findings   = json_decode( $row['findings'], true );
+			$ps_vulns[] = array(
 				'slug'       => $row['plugin_slug'],
 				'risk_level' => $row['risk_level'],
-				'name'       => isset( $findings['plugin_name'] )    ? $findings['plugin_name']    : $row['plugin_slug'],
+				'name'       => isset( $findings['plugin_name'] ) ? $findings['plugin_name'] : $row['plugin_slug'],
 				'version'    => isset( $findings['plugin_version'] ) ? $findings['plugin_version'] : '',
-				'title'      => isset( $findings['vuln_title'] )     ? $findings['vuln_title']     : '',
-				'cve'        => isset( $findings['cve'] )            ? $findings['cve']            : '',
-				'cvss'       => isset( $findings['cvss'] )           ? $findings['cvss']           : null,
-				'fixed_in'   => isset( $findings['fixed_in'] )       ? $findings['fixed_in']       : '',
-				'patched'    => isset( $findings['patched'] )        ? $findings['patched']        : false,
+				'title'      => isset( $findings['vuln_title'] ) ? $findings['vuln_title'] : '',
+				'cve'        => isset( $findings['cve'] ) ? $findings['cve'] : '',
+				'cvss'       => isset( $findings['cvss'] ) ? $findings['cvss'] : null,
+				'fixed_in'   => isset( $findings['fixed_in'] ) ? $findings['fixed_in'] : '',
+				'patched'    => isset( $findings['patched'] ) ? $findings['patched'] : false,
 			);
 		}
 	}
@@ -86,13 +95,14 @@ $ps_high   = 0;
 $ps_medium = 0;
 $ps_low    = 0;
 foreach ( $ps_vulns as $v ) {
-	if ( 'high' === $v['risk_level'] )        { ++$ps_high; }
-	elseif ( 'medium' === $v['risk_level'] )  { ++$ps_medium; }
-	else                                       { ++$ps_low; }
+	if ( 'high' === $v['risk_level'] ) {
+		++$ps_high; } elseif ( 'medium' === $v['risk_level'] ) {
+		++$ps_medium; } else {
+			++$ps_low; }
 }
 
 // CRA regulatory deadlines — computed once, used in the deadline tracker section.
-$now_ts        = current_time( 'timestamp' );
+$now_ts        = time();
 $cra_deadlines = array(
 	array(
 		'timestamp'  => mktime( 0, 0, 0, 6, 1, 2026 ),
@@ -154,10 +164,19 @@ if ( null !== $compliance_score ) {
 	$score_color = '#334155';
 }
 
-$fw_meta = array(
-	'cra'  => array( 'label' => 'CRA',  'full' => 'Cyber Resilience Act' ),
-	'gdpr' => array( 'label' => 'GDPR', 'full' => 'General Data Protection' ),
-	'nis2' => array( 'label' => 'NIS2', 'full' => 'Network & Info Security' ),
+$fw_meta     = array(
+	'cra'  => array(
+		'label' => 'CRA',
+		'full'  => 'Cyber Resilience Act',
+	),
+	'gdpr' => array(
+		'label' => 'GDPR',
+		'full'  => 'General Data Protection',
+	),
+	'nis2' => array(
+		'label' => 'NIS2',
+		'full'  => 'Network & Info Security',
+	),
 );
 $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 ?>
@@ -212,9 +231,11 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 				<?php echo $scan_cooldown_remaining > 0 ? 'disabled' : ''; ?>
 			>
 				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-				<?php echo $scan_cooldown_remaining > 0
+				<?php
+				echo $scan_cooldown_remaining > 0
 					? esc_html( 'Next scan in ' . (int) ceil( $scan_cooldown_remaining / 60 ) . ' min' )
-					: 'Scan Now'; ?>
+					: 'Scan Now';
+				?>
 			</button>
 		</div>
 	</div>
@@ -272,15 +293,19 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 		</div>
 
 		<!-- Framework cards -->
-		<?php foreach ( $frameworks as $fw ) :
-			$meta      = isset( $fw_meta[ $fw ] ) ? $fw_meta[ $fw ] : array( 'label' => strtoupper( $fw ), 'full' => '' );
+		<?php
+		foreach ( $frameworks as $fw ) :
+			$meta      = isset( $fw_meta[ $fw ] ) ? $fw_meta[ $fw ] : array(
+				'label' => strtoupper( $fw ),
+				'full'  => '',
+			);
 			$fw_counts = isset( $counts[ $fw ] ) ? $counts[ $fw ] : array();
 			$has_data  = ! empty( $fw_counts );
-			$high      = isset( $fw_counts['high'] )    ? $fw_counts['high']    : 0;
-			$medium    = isset( $fw_counts['medium'] )  ? $fw_counts['medium']  : 0;
-			$low       = isset( $fw_counts['low'] )     ? $fw_counts['low']     : 0;
+			$high      = isset( $fw_counts['high'] ) ? $fw_counts['high'] : 0;
+			$medium    = isset( $fw_counts['medium'] ) ? $fw_counts['medium'] : 0;
+			$low       = isset( $fw_counts['low'] ) ? $fw_counts['low'] : 0;
 			$unknown   = isset( $fw_counts['unknown'] ) ? $fw_counts['unknown'] : 0;
-		?>
+			?>
 		<div class="erdo-craguard-card erdo-craguard-card--fw">
 			<div class="erdo-craguard-fw-header">
 				<div>
@@ -368,7 +393,7 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 			<?php
 			foreach ( $cra_deadlines as $dl ) :
 				$dl_badge_class = isset( $dl_badge_map[ $dl['status'] ] ) ? $dl_badge_map[ $dl['status'] ] : 'info';
-			?>
+				?>
 			<div class="erdo-craguard-dl-card erdo-craguard-dl-card--<?php echo esc_attr( $dl['status'] ); ?>">
 				<div class="erdo-craguard-dl-card__stripe" aria-hidden="true"></div>
 				<div class="erdo-craguard-dl-card__body">
@@ -462,10 +487,11 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 				</tr>
 			</thead>
 			<tbody>
-				<?php foreach ( $ps_vulns as $vuln ) :
+				<?php
+				foreach ( $ps_vulns as $vuln ) :
 					$cvss_color = 'high' === $vuln['risk_level'] ? 'var(--cg-high)'
 						: ( 'medium' === $vuln['risk_level'] ? 'var(--cg-medium)' : 'var(--cg-low)' );
-				?>
+					?>
 				<tr>
 					<td>
 						<div class="erdo-craguard-ps-table__plugin"><?php echo esc_html( $vuln['name'] ); ?></div>

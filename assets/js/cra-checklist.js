@@ -3,6 +3,7 @@
  *
  * @package Erdo_CRAGuard
  */
+
 ( function ( $ ) {
 	'use strict';
 
@@ -13,10 +14,12 @@
 		var pctColor  = pct >= 80 ? '#16a34a' : ( pct >= 50 ? '#d97706' : '#2563eb' );
 		var remaining = TOTAL - completed;
 
-		$( '.erdo-craguard-cl-bar__fill' ).css( {
-			width:      pct + '%',
-			background: 'linear-gradient(90deg, #2563eb 0%, ' + pctColor + ' 100%)',
-		} );
+		$( '.erdo-craguard-cl-bar__fill' ).css(
+			{
+				width:      pct + '%',
+				background: 'linear-gradient(90deg, #2563eb 0%, ' + pctColor + ' 100%)',
+			}
+		);
 
 		$( '.erdo-craguard-cl-bar__pct' )
 			.text( pct + '%' )
@@ -42,41 +45,52 @@
 	}
 
 	function updateSectionTally( $section ) {
-		var $items     = $section.find( '.erdo-craguard-cl-item__checkbox' );
-		var total      = $items.length;
-		var completed  = $items.filter( ':checked' ).length;
+		var $items    = $section.find( '.erdo-craguard-cl-item__checkbox' );
+		var total     = $items.length;
+		var completed = $items.filter( ':checked' ).length;
 		$section.find( '.erdo-craguard-cl-section__tally' ).text( completed + ' / ' + total );
 	}
 
-	$( document ).on( 'change', '.erdo-craguard-cl-item__checkbox', function () {
-		var $cb      = $( this );
-		var $label   = $cb.closest( '.erdo-craguard-cl-item' );
-		var $section = $cb.closest( '.erdo-craguard-cl-section' );
-		var itemId   = $cb.val();
-		var checked  = $cb.is( ':checked' );
+	$( document ).on(
+		'change',
+		'.erdo-craguard-cl-item__checkbox',
+		function () {
+			var $cb      = $( this );
+			var $label   = $cb.closest( '.erdo-craguard-cl-item' );
+			var $section = $cb.closest( '.erdo-craguard-cl-section' );
+			var itemId   = $cb.val();
+			var checked  = $cb.is( ':checked' );
 
-		$label.toggleClass( 'is-checked', checked );
+			$label.toggleClass( 'is-checked', checked );
 
-		$.post( erdo_craguard.ajaxUrl, {
-			action:  'erdo_craguard_save_checklist',
-			nonce:   erdo_craguard.nonces.saveChecklist,
-			item_id: itemId,
-			checked: checked ? 'true' : 'false',
-		} )
-		.done( function ( res ) {
-			if ( res.success ) {
-				updateProgress( res.data.completed );
-				updateSectionTally( $section );
-			} else {
-				// Revert on server-side failure.
-				$cb.prop( 'checked', ! checked );
-				$label.toggleClass( 'is-checked', ! checked );
-			}
-		} )
-		.fail( function () {
-			$cb.prop( 'checked', ! checked );
-			$label.toggleClass( 'is-checked', ! checked );
-		} );
-	} );
+			$.post(
+				erdo_craguard.ajaxUrl,
+				{
+					action:  'erdo_craguard_save_checklist',
+					nonce:   erdo_craguard.nonces.saveChecklist,
+					item_id: itemId,
+					checked: checked ? 'true' : 'false',
+				}
+			)
+			.done(
+				function ( res ) {
+					if ( res.success ) {
+							updateProgress( res.data.completed );
+							updateSectionTally( $section );
+					} else {
+						// Revert on server-side failure.
+						$cb.prop( 'checked', ! checked );
+						$label.toggleClass( 'is-checked', ! checked );
+					}
+				}
+			)
+			.fail(
+				function () {
+					$cb.prop( 'checked', ! checked );
+					$label.toggleClass( 'is-checked', ! checked );
+				}
+			);
+		}
+	);
 
 } )( jQuery );

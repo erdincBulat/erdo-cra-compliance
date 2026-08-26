@@ -32,12 +32,17 @@ $results = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 );
 
 // Build per-type counts for filter tab badges.
-$type_counts = array( 'all' => 0, 'cra' => 0, 'gdpr' => 0, 'nis2' => 0 );
+$type_counts = array(
+	'all'  => 0,
+	'cra'  => 0,
+	'gdpr' => 0,
+	'nis2' => 0,
+);
 if ( $results ) {
 	foreach ( $results as $row ) {
-		$type_counts['all']++;
+		++$type_counts['all'];
 		if ( isset( $type_counts[ $row->scan_type ] ) ) {
-			$type_counts[ $row->scan_type ]++;
+			++$type_counts[ $row->scan_type ];
 		}
 	}
 }
@@ -62,9 +67,11 @@ $results_url = esc_url( admin_url( 'admin.php?page=erdo-craguard-scan-results' )
 				<?php echo $scan_cooldown_remaining > 0 ? 'disabled' : ''; ?>
 			>
 				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-				<?php echo $scan_cooldown_remaining > 0
+				<?php
+				echo $scan_cooldown_remaining > 0
 					? esc_html( 'Next scan in ' . (int) ceil( $scan_cooldown_remaining / 60 ) . ' min' )
-					: 'Run New Scan'; ?>
+					: 'Run New Scan';
+				?>
 			</button>
 		</div>
 	</div>
@@ -131,10 +138,11 @@ $results_url = esc_url( admin_url( 'admin.php?page=erdo-craguard-scan-results' )
 				</tr>
 			</thead>
 			<tbody>
-			<?php foreach ( $results as $row ) :
+			<?php
+			foreach ( $results as $row ) :
 				$findings    = json_decode( $row->findings, true );
 				$badge_class = 'erdo-craguard-badge--' . esc_attr( $row->risk_level );
-			?>
+				?>
 				<tr data-scan-type="<?php echo esc_attr( $row->scan_type ); ?>">
 					<td>
 						<?php if ( '__site__' === $row->plugin_slug ) : ?>

@@ -17,9 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Erdo_CRAGuard_Admin_Settings {
 
-	const OPTION_KEY  = 'erdo_craguard_settings';
+	const OPTION_KEY   = 'erdo_craguard_settings';
 	const OPTION_GROUP = 'erdo_craguard_settings_group';
-	const PAGE_SLUG   = 'erdo-craguard-settings';
+	const PAGE_SLUG    = 'erdo-craguard-settings';
 
 	/**
 	 * Register settings with WordPress.
@@ -42,6 +42,9 @@ class Erdo_CRAGuard_Admin_Settings {
 
 	// ── Sections ─────────────────────────────────────────────────────────────
 
+	/**
+	 * Register the "General" settings section and its fields.
+	 */
 	private function register_general_section() {
 		add_settings_section(
 			'erdo_craguard_general',
@@ -68,6 +71,9 @@ class Erdo_CRAGuard_Admin_Settings {
 		);
 	}
 
+	/**
+	 * Register the "API Integrations" settings section and its fields.
+	 */
 	private function register_api_section() {
 		add_settings_section(
 			'erdo_craguard_api',
@@ -88,6 +94,9 @@ class Erdo_CRAGuard_Admin_Settings {
 		);
 	}
 
+	/**
+	 * Register the "Notifications" settings section and its fields.
+	 */
 	private function register_notifications_section() {
 		add_settings_section(
 			'erdo_craguard_notifications',
@@ -117,6 +126,9 @@ class Erdo_CRAGuard_Admin_Settings {
 
 	// ── Field renderers ───────────────────────────────────────────────────────
 
+	/**
+	 * Render the scan frequency select field.
+	 */
 	public function field_scan_frequency() {
 		$opts  = $this->get_option( 'scan_frequency', 'daily' );
 		$items = array(
@@ -137,8 +149,11 @@ class Erdo_CRAGuard_Admin_Settings {
 		echo '<p class="description">How often to automatically run compliance scans.</p>';
 	}
 
+	/**
+	 * Render the active compliance frameworks checkbox group.
+	 */
 	public function field_active_frameworks() {
-		$saved     = $this->get_option( 'active_frameworks', array( 'cra', 'gdpr', 'nis2' ) );
+		$saved      = $this->get_option( 'active_frameworks', array( 'cra', 'gdpr', 'nis2' ) );
 		$frameworks = array(
 			'cra'  => 'EU Cyber Resilience Act (CRA)',
 			'gdpr' => 'General Data Protection Regulation (GDPR)',
@@ -155,6 +170,9 @@ class Erdo_CRAGuard_Admin_Settings {
 		}
 	}
 
+	/**
+	 * Render the masked Patchstack API key field and its test-connection button.
+	 */
 	public function field_patchstack_key() {
 		$value = $this->get_option( 'patchstack_key', '' );
 		// Decrypt for display (show masked if set).
@@ -171,6 +189,9 @@ class Erdo_CRAGuard_Admin_Settings {
 		echo '<span class="erdo-craguard-test-result" style="margin-left:10px;display:none;"></span>';
 	}
 
+	/**
+	 * Render the notification email field.
+	 */
 	public function field_notify_email() {
 		$value = $this->get_option( 'notify_email', get_option( 'admin_email' ) );
 		printf(
@@ -181,6 +202,9 @@ class Erdo_CRAGuard_Admin_Settings {
 		echo '<p class="description">Receive an email when a HIGH risk vulnerability is detected.</p>';
 	}
 
+	/**
+	 * Render the "email on HIGH risk" checkbox field.
+	 */
 	public function field_notify_on_high() {
 		$value = $this->get_option( 'notify_on_high', true );
 		printf(
@@ -200,8 +224,8 @@ class Erdo_CRAGuard_Admin_Settings {
 	 * @return array        Sanitized values.
 	 */
 	public function sanitize_settings( $input ) {
-		$output   = $this->get_defaults();
-		$allowed  = array( 'daily', 'weekly', 'manual' );
+		$output     = $this->get_defaults();
+		$allowed    = array( 'daily', 'weekly', 'manual' );
 		$fw_allowed = array( 'cra', 'gdpr', 'nis2' );
 
 		if ( ! empty( $input['scan_frequency'] ) && in_array( $input['scan_frequency'], $allowed, true ) ) {
@@ -240,13 +264,13 @@ class Erdo_CRAGuard_Admin_Settings {
 	/**
 	 * Get a single setting value.
 	 *
-	 * @param  string $key     Setting key.
-	 * @param  mixed  $default Fallback value.
+	 * @param  string $key      Setting key.
+	 * @param  mixed  $fallback Fallback value.
 	 * @return mixed
 	 */
-	private function get_option( $key, $default = null ) {
+	private function get_option( $key, $fallback = null ) {
 		$settings = get_option( self::OPTION_KEY, array() );
-		return isset( $settings[ $key ] ) ? $settings[ $key ] : $default;
+		return isset( $settings[ $key ] ) ? $settings[ $key ] : $fallback;
 	}
 
 	/**

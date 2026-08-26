@@ -80,8 +80,8 @@ class Erdo_CRAGuard_Plugin {
 		add_action( 'wp_ajax_erdo_craguard_download_pdf', array( $ajax, 'handle_download_pdf' ) );
 		add_action( 'wp_ajax_erdo_craguard_save_checklist', array( $ajax, 'handle_save_checklist' ) );
 		add_action( 'wp_ajax_erdo_craguard_patchstack_test', array( $ajax, 'handle_patchstack_test' ) );
-		add_action( 'wp_ajax_erdo_craguard_mark_reported',  array( $ajax, 'handle_mark_reported' ) );
-		add_action( 'wp_ajax_erdo_craguard_serve_pdf',      array( $ajax, 'handle_serve_pdf' ) );
+		add_action( 'wp_ajax_erdo_craguard_mark_reported', array( $ajax, 'handle_mark_reported' ) );
+		add_action( 'wp_ajax_erdo_craguard_serve_pdf', array( $ajax, 'handle_serve_pdf' ) );
 	}
 
 	/**

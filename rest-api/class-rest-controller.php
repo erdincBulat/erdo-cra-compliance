@@ -23,7 +23,7 @@ class Erdo_CRAGuard_Rest_Controller {
 	 * Register all REST routes.
 	 */
 	public function register_routes() {
-		// GET /erdo-craguard/v1/scan-results
+		// GET /erdo-craguard/v1/scan-results.
 		register_rest_route(
 			self::NAMESPACE,
 			'/scan-results',
@@ -48,7 +48,7 @@ class Erdo_CRAGuard_Rest_Controller {
 			)
 		);
 
-		// GET /erdo-craguard/v1/sbom
+		// GET /erdo-craguard/v1/sbom.
 		register_rest_route(
 			self::NAMESPACE,
 			'/sbom',
@@ -59,7 +59,7 @@ class Erdo_CRAGuard_Rest_Controller {
 			)
 		);
 
-		// GET /erdo-craguard/v1/status
+		// GET /erdo-craguard/v1/status.
 		register_rest_route(
 			self::NAMESPACE,
 			'/status',
@@ -82,9 +82,9 @@ class Erdo_CRAGuard_Rest_Controller {
 	public function get_scan_results( WP_REST_Request $request ) {
 		global $wpdb;
 
-		$table      = $wpdb->prefix . 'erdo_craguard_scan_results';
-		$scan_type  = $request->get_param( 'scan_type' );
-		$limit      = $request->get_param( 'limit' );
+		$table     = $wpdb->prefix . 'erdo_craguard_scan_results';
+		$scan_type = $request->get_param( 'scan_type' );
+		$limit     = $request->get_param( 'limit' );
 
 		if ( $scan_type ) {
 			$results = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -116,9 +116,10 @@ class Erdo_CRAGuard_Rest_Controller {
 	/**
 	 * GET /sbom — returns CycloneDX 1.5 SBOM for this WordPress installation.
 	 *
+	 * @param WP_REST_Request $request Request object, unused — required by the REST callback signature.
 	 * @return WP_REST_Response
 	 */
-	public function get_sbom( WP_REST_Request $request ) {
+	public function get_sbom( WP_REST_Request $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- required by the REST callback signature.
 		$generator = new Erdo_CRAGuard_Sbom_Generator();
 		$sbom      = $generator->generate();
 
@@ -131,28 +132,39 @@ class Erdo_CRAGuard_Rest_Controller {
 	/**
 	 * GET /status — plugin health and last scan info.
 	 *
+	 * @param WP_REST_Request $request Request object, unused — required by the REST callback signature.
 	 * @return WP_REST_Response
 	 */
-	public function get_status( WP_REST_Request $request ) {
+	public function get_status( WP_REST_Request $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- required by the REST callback signature.
 		$last_scan = get_option( 'erdo_craguard_last_scan_results', null );
 		$settings  = get_option( 'erdo_craguard_settings', array() );
 
 		return rest_ensure_response(
 			array(
-				'plugin_version'  => ERDO_CRAGUARD_VERSION,
-				'scan_frequency'  => $settings['scan_frequency'] ?? 'daily',
-				'next_scan'       => wp_next_scheduled( 'erdo_craguard_daily_scan' ),
-				'last_scan'       => $last_scan,
+				'plugin_version' => ERDO_CRAGUARD_VERSION,
+				'scan_frequency' => $settings['scan_frequency'] ?? 'daily',
+				'next_scan'      => wp_next_scheduled( 'erdo_craguard_daily_scan' ),
+				'last_scan'      => $last_scan,
 			)
 		);
 	}
 
 	// ── Permission callbacks ───────────────────────────────────────────────────
 
+	/**
+	 * Permission check for routes viewable by dashboard users.
+	 *
+	 * @return bool
+	 */
 	public function require_view_dashboard() {
 		return current_user_can( 'erdo_craguard_view_dashboard' );
 	}
 
+	/**
+	 * Permission check for routes viewable by technical users (SBOM, etc.).
+	 *
+	 * @return bool
+	 */
 	public function require_view_technical() {
 		return current_user_can( 'erdo_craguard_view_technical' );
 	}

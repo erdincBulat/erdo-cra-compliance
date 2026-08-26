@@ -89,17 +89,17 @@ class Erdo_CRAGuard_Admin {
 			'erdo-craguard-admin',
 			'erdo_craguard',
 			array(
-				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
-				'nonces'       => array(
-					'runScan'       => wp_create_nonce( 'erdo_craguard_run_scan' ),
-					'generateDoc'   => wp_create_nonce( 'erdo_craguard_generate_doc' ),
-					'downloadPdf'   => wp_create_nonce( 'erdo_craguard_download_pdf' ),
-					'scanStatus'    => wp_create_nonce( 'erdo_craguard_scan_status' ),
-					'saveChecklist'   => wp_create_nonce( 'erdo_craguard_checklist' ),
-					'patchstackTest'  => wp_create_nonce( 'erdo_craguard_patchstack_test' ),
-					'markReported'    => wp_create_nonce( 'erdo_craguard_mark_reported' ),
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonces'  => array(
+					'runScan'        => wp_create_nonce( 'erdo_craguard_run_scan' ),
+					'generateDoc'    => wp_create_nonce( 'erdo_craguard_generate_doc' ),
+					'downloadPdf'    => wp_create_nonce( 'erdo_craguard_download_pdf' ),
+					'scanStatus'     => wp_create_nonce( 'erdo_craguard_scan_status' ),
+					'saveChecklist'  => wp_create_nonce( 'erdo_craguard_checklist' ),
+					'patchstackTest' => wp_create_nonce( 'erdo_craguard_patchstack_test' ),
+					'markReported'   => wp_create_nonce( 'erdo_craguard_mark_reported' ),
 				),
-				'strings'      => array(
+				'strings' => array(
 					'scanning'   => 'Scanning...',
 					'scanDone'   => 'Scan complete.',
 					'scanFailed' => 'Scan failed. Please try again.',

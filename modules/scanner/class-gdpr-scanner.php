@@ -60,17 +60,17 @@ class Erdo_CRAGuard_Gdpr_Scanner {
 	 * Known form-plugin slugs that collect personal data.
 	 */
 	const FORM_PLUGINS = array(
-		'contact-form-7'  => 'Contact Form 7',
-		'wpforms-lite'    => 'WPForms Lite',
-		'wpforms'         => 'WPForms Pro',
-		'ninja-forms'     => 'Ninja Forms',
-		'gravityforms'    => 'Gravity Forms',
-		'formidable'      => 'Formidable Forms',
-		'fluentform'      => 'Fluent Forms',
-		'ws-form'         => 'WS Form',
-		'happyforms'      => 'HappyForms',
-		'forminator'      => 'Forminator',
-		'woocommerce'     => 'WooCommerce (checkout form)',
+		'contact-form-7' => 'Contact Form 7',
+		'wpforms-lite'   => 'WPForms Lite',
+		'wpforms'        => 'WPForms Pro',
+		'ninja-forms'    => 'Ninja Forms',
+		'gravityforms'   => 'Gravity Forms',
+		'formidable'     => 'Formidable Forms',
+		'fluentform'     => 'Fluent Forms',
+		'ws-form'        => 'WS Form',
+		'happyforms'     => 'HappyForms',
+		'forminator'     => 'Forminator',
+		'woocommerce'    => 'WooCommerce (checkout form)',
 	);
 
 	/**
@@ -236,13 +236,18 @@ class Erdo_CRAGuard_Gdpr_Scanner {
 
 	/**
 	 * Build a list of human-readable summary messages.
+	 *
+	 * @param array $third_party Detected third-party script findings.
+	 * @param array $forms       Detected form plugin findings.
+	 * @param array $consent     Detected consent mechanism findings.
+	 * @return string[] Summary message strings.
 	 */
 	private function build_summary( array $third_party, array $forms, array $consent ) {
 		$messages = array();
 
 		if ( ! empty( $third_party ) ) {
-			$services    = implode( ', ', array_keys( $third_party ) );
-			$messages[]  = sprintf( 'Third-party services detected that may require consent: %s.', $services );
+			$services   = implode( ', ', array_keys( $third_party ) );
+			$messages[] = sprintf( 'Third-party services detected that may require consent: %s.', $services );
 		}
 
 		if ( ! $consent['detected'] ) {
@@ -250,8 +255,8 @@ class Erdo_CRAGuard_Gdpr_Scanner {
 		}
 
 		if ( ! empty( $forms ) ) {
-			$names       = implode( ', ', array_column( $forms, 'name' ) );
-			$messages[]  = sprintf( 'Form plugin(s) active (%s) — verify GDPR consent checkboxes are enabled.', $names );
+			$names      = implode( ', ', array_column( $forms, 'name' ) );
+			$messages[] = sprintf( 'Form plugin(s) active (%s) — verify GDPR consent checkboxes are enabled.', $names );
 		}
 
 		if ( empty( $messages ) ) {

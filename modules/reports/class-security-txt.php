@@ -1,6 +1,6 @@
 <?php
 /**
- * security.txt generator — RFC 9116 compliant.
+ * Generates an RFC 9116 compliant security.txt file.
  *
  * @package Erdo_CRAGuard
  */
@@ -30,8 +30,8 @@ class Erdo_CRAGuard_Security_Txt {
 		// Expires one year from now (RFC 9116 requires this field).
 		$expires = gmdate( 'Y-m-d\TH:i:s\Z', strtotime( '+1 year' ) );
 
-		$canonical = $site_url . '/.well-known/security.txt';
-		$ack_url   = $site_url . '/security-acknowledgments';
+		$canonical  = $site_url . '/.well-known/security.txt';
+		$ack_url    = $site_url . '/security-acknowledgments';
 		$policy_url = $site_url . '/security-policy';
 
 		$lines = array(

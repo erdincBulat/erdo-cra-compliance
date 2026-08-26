@@ -49,6 +49,12 @@ if ( ! class_exists( 'Erdo_CRAGuard_Capabilities' ) ) {
 Erdo_CRAGuard_Capabilities::remove_all();
 
 // ── Helper: recursively delete a directory via WP_Filesystem ─────────────────
+
+/**
+ * Recursively delete a directory and its contents.
+ *
+ * @param string $dir Absolute path to the directory to remove.
+ */
 function erdo_craguard_uninstall_rmdir( $dir ) {
 	if ( ! is_dir( $dir ) ) {
 		return;

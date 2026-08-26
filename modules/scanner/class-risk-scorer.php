@@ -79,7 +79,7 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Check how long ago the plugin was last updated.
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 * @return int Points added to the risk score.
 	 */
@@ -113,7 +113,7 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Check how far behind the "tested up to" WP version is.
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 * @return int Points added to the risk score.
 	 */
@@ -150,7 +150,7 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Check if the plugin supports end-of-life PHP versions.
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 * @return int Points added to the risk score.
 	 */
@@ -175,12 +175,12 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Check support-thread resolution rate — low resolution suggests abandoned maintenance.
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 * @return int Points added.
 	 */
 	private function check_support_resolution( array $data, array &$reasons ) {
-		$threads  = isset( $data['support_threads'] )          ? (int) $data['support_threads']          : 0;
+		$threads  = isset( $data['support_threads'] ) ? (int) $data['support_threads'] : 0;
 		$resolved = isset( $data['support_threads_resolved'] ) ? (int) $data['support_threads_resolved'] : 0;
 
 		if ( $threads < 10 ) {
@@ -204,13 +204,13 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Check if the plugin has a very low user rating (evidence of quality/security concerns).
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 * @return int Points added.
 	 */
 	private function check_low_rating( array $data, array &$reasons ) {
-		$rating      = isset( $data['rating'] )      ? (float) $data['rating']      : 0;
-		$num_ratings = isset( $data['num_ratings'] ) ? (int)   $data['num_ratings'] : 0;
+		$rating      = isset( $data['rating'] ) ? (float) $data['rating'] : 0;
+		$num_ratings = isset( $data['num_ratings'] ) ? (int) $data['num_ratings'] : 0;
 
 		if ( $num_ratings < 50 || $rating <= 0 ) {
 			return 0;
@@ -234,7 +234,7 @@ class Erdo_CRAGuard_Risk_Scorer {
 	/**
 	 * Note if the plugin has very few active installs (hard to assess risk).
 	 *
-	 * @param array  $data    WP.org plugin data.
+	 * @param array $data    WP.org plugin data.
 	 * @param array &$reasons Reasons list to append to.
 	 */
 	private function add_low_install_note( array $data, array &$reasons ) {

@@ -77,6 +77,8 @@ function erdo_craguard_check_requirements() {
  *
  * Maps Erdo_CRAGuard_Foo_Bar to includes/class-foo-bar.php,
  * admin/class-foo-bar.php, or modules/{type}/class-foo-bar.php
+ *
+ * @param string $class_name Fully qualified class name being autoloaded.
  */
 function erdo_craguard_autoload( $class_name ) {
 	if ( strpos( $class_name, 'Erdo_CRAGuard_' ) !== 0 ) {

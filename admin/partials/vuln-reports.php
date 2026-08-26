@@ -21,7 +21,7 @@ $ps_settings   = get_option( 'erdo_craguard_settings', array() );
 $ps_key_set    = ! empty( $ps_settings['patchstack_key'] );
 $ps_vuln_count = (int) get_option( 'erdo_craguard_patchstack_vuln_count', -1 );
 $reports_store = get_option( 'erdo_craguard_vuln_reports', array() );
-$now_ts        = current_time( 'timestamp' );
+$now_ts        = time();
 
 $rows = array();
 if ( $ps_key_set ) {
@@ -41,23 +41,24 @@ foreach ( $rows as $row ) {
 		continue;
 	}
 
-	$cve      = ! empty( $f['cve'] )     ? sanitize_text_field( $f['cve'] )     : '';
-	$vid      = ! empty( $f['vuln_id'] ) ? sanitize_text_field( $f['vuln_id'] ) : '';
-	$id_key   = sanitize_key( $cve ?: $vid ?: 'ps' );
-	$vuln_key = sanitize_key( $row->plugin_slug . '__' . $id_key );
-	$det_ts   = strtotime( $row->scanned_at );
-	$store    = isset( $reports_store[ $vuln_key ] ) ? $reports_store[ $vuln_key ] : array();
+	$cve       = ! empty( $f['cve'] ) ? sanitize_text_field( $f['cve'] ) : '';
+	$vid       = ! empty( $f['vuln_id'] ) ? sanitize_text_field( $f['vuln_id'] ) : '';
+	$id_source = $cve ? $cve : ( $vid ? $vid : 'ps' );
+	$id_key    = sanitize_key( $id_source );
+	$vuln_key  = sanitize_key( $row->plugin_slug . '__' . $id_key );
+	$det_ts    = strtotime( $row->scanned_at );
+	$store     = isset( $reports_store[ $vuln_key ] ) ? $reports_store[ $vuln_key ] : array();
 
 	$vulns[] = array(
 		'vuln_key'       => $vuln_key,
-		'id_display'     => $cve ?: $vid,
+		'id_display'     => $cve ? $cve : $vid,
 		'plugin_slug'    => sanitize_text_field( $row->plugin_slug ),
 		'risk_level'     => sanitize_text_field( $row->risk_level ),
 		'detected_at'    => sanitize_text_field( $row->scanned_at ),
 		'det_ts'         => $det_ts,
-		'plugin_name'    => ! empty( $f['plugin_name'] )    ? wp_strip_all_tags( $f['plugin_name'] )    : $row->plugin_slug,
+		'plugin_name'    => ! empty( $f['plugin_name'] ) ? wp_strip_all_tags( $f['plugin_name'] ) : $row->plugin_slug,
 		'plugin_version' => ! empty( $f['plugin_version'] ) ? sanitize_text_field( $f['plugin_version'] ) : '',
-		'vuln_title'     => ! empty( $f['vuln_title'] )     ? wp_strip_all_tags( $f['vuln_title'] )     : 'Unknown vulnerability',
+		'vuln_title'     => ! empty( $f['vuln_title'] ) ? wp_strip_all_tags( $f['vuln_title'] ) : 'Unknown vulnerability',
 		'cvss'           => isset( $f['cvss'] ) && null !== $f['cvss'] ? (float) $f['cvss'] : null,
 		'fixed_in'       => ! empty( $f['fixed_in'] ) ? sanitize_text_field( $f['fixed_in'] ) : '',
 		'stages'         => array(
@@ -84,37 +85,59 @@ foreach ( $rows as $row ) {
 usort(
 	$vulns,
 	function ( $a, $b ) {
-		static $order = array( 'high' => 0, 'medium' => 1, 'low' => 2, 'unknown' => 3 );
-		$ao = isset( $order[ $a['risk_level'] ] ) ? $order[ $a['risk_level'] ] : 3;
-		$bo = isset( $order[ $b['risk_level'] ] ) ? $order[ $b['risk_level'] ] : 3;
+		static $order = array(
+			'high'    => 0,
+			'medium'  => 1,
+			'low'     => 2,
+			'unknown' => 3,
+		);
+		$ao           = isset( $order[ $a['risk_level'] ] ) ? $order[ $a['risk_level'] ] : 3;
+		$bo           = isset( $order[ $b['risk_level'] ] ) ? $order[ $b['risk_level'] ] : 3;
 		return $ao - $bo;
 	}
 );
 
 if ( ! function_exists( 'erdo_craguard_ir_stage_display' ) ) :
-/**
- * Return display info for a single timeline stage.
- */
-function erdo_craguard_ir_stage_display( $deadline_ts, $reported_at, $now_ts ) {
-	if ( $reported_at ) {
-		return array( 'status' => 'done', 'badge' => null );
-	}
-	$diff = $deadline_ts - $now_ts;
-	if ( $diff <= 0 ) {
-		$h = (int) abs( $diff / HOUR_IN_SECONDS );
+	/**
+	 * Return display info for a single timeline stage.
+	 *
+	 * @param int      $deadline_ts Unix timestamp the stage is due by.
+	 * @param int|null $reported_at Unix timestamp the stage was reported at, or null if not yet reported.
+	 * @param int      $now_ts      Current Unix timestamp.
+	 * @return array{status: string, badge: string|null}
+	 */
+	function erdo_craguard_ir_stage_display( $deadline_ts, $reported_at, $now_ts ) {
+		if ( $reported_at ) {
+			return array(
+				'status' => 'done',
+				'badge'  => null,
+			);
+		}
+		$diff = $deadline_ts - $now_ts;
+		if ( $diff <= 0 ) {
+			$h = (int) abs( $diff / HOUR_IN_SECONDS );
+			return array(
+				'status' => 'overdue',
+				'badge'  => $h < 48 ? $h . 'h overdue' : ( (int) ( $h / 24 ) ) . 'd overdue',
+			);
+		}
+		if ( $diff < 4 * HOUR_IN_SECONDS ) {
+			return array(
+				'status' => 'urgent',
+				'badge'  => (int) ( $diff / MINUTE_IN_SECONDS ) . 'min left',
+			);
+		}
+		if ( $diff < DAY_IN_SECONDS ) {
+			return array(
+				'status' => 'urgent',
+				'badge'  => (int) ( $diff / HOUR_IN_SECONDS ) . 'h left',
+			);
+		}
 		return array(
-			'status' => 'overdue',
-			'badge'  => $h < 48 ? $h . 'h overdue' : ( (int) ( $h / 24 ) ) . 'd overdue',
+			'status' => 'pending',
+			'badge'  => (int) ( $diff / DAY_IN_SECONDS ) . 'd left',
 		);
 	}
-	if ( $diff < 4 * HOUR_IN_SECONDS ) {
-		return array( 'status' => 'urgent', 'badge' => (int) ( $diff / MINUTE_IN_SECONDS ) . 'min left' );
-	}
-	if ( $diff < DAY_IN_SECONDS ) {
-		return array( 'status' => 'urgent', 'badge' => (int) ( $diff / HOUR_IN_SECONDS ) . 'h left' );
-	}
-	return array( 'status' => 'pending', 'badge' => (int) ( $diff / DAY_IN_SECONDS ) . 'd left' );
-}
 endif;
 
 $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
@@ -181,21 +204,22 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 
 	<!-- ── Vulnerability cards ──────────────────────────────────────────────── -->
 	<div class="erdo-craguard-ir-cards">
-		<?php foreach ( $vulns as $vuln ) :
+		<?php
+		foreach ( $vulns as $vuln ) :
 			$risk       = $vuln['risk_level'];
 			$cvss_label = null !== $vuln['cvss'] ? number_format( $vuln['cvss'], 1 ) : '—';
 			?>
 
 		<div class="erdo-craguard-ir-card erdo-craguard-ir-card--<?php echo esc_attr( $risk ); ?>"
-			 data-vuln-key="<?php echo esc_attr( $vuln['vuln_key'] ); ?>"
-			 data-plugin="<?php echo esc_attr( $vuln['plugin_name'] ); ?>"
-			 data-version="<?php echo esc_attr( $vuln['plugin_version'] ); ?>"
-			 data-cve="<?php echo esc_attr( $vuln['id_display'] ); ?>"
-			 data-cvss="<?php echo esc_attr( $cvss_label ); ?>"
-			 data-risk="<?php echo esc_attr( $risk ); ?>"
-			 data-title="<?php echo esc_attr( $vuln['vuln_title'] ); ?>"
-			 data-fixed-in="<?php echo esc_attr( $vuln['fixed_in'] ); ?>"
-			 data-detected-at="<?php echo esc_attr( $vuln['detected_at'] ); ?>">
+			data-vuln-key="<?php echo esc_attr( $vuln['vuln_key'] ); ?>"
+			data-plugin="<?php echo esc_attr( $vuln['plugin_name'] ); ?>"
+			data-version="<?php echo esc_attr( $vuln['plugin_version'] ); ?>"
+			data-cve="<?php echo esc_attr( $vuln['id_display'] ); ?>"
+			data-cvss="<?php echo esc_attr( $cvss_label ); ?>"
+			data-risk="<?php echo esc_attr( $risk ); ?>"
+			data-title="<?php echo esc_attr( $vuln['vuln_title'] ); ?>"
+			data-fixed-in="<?php echo esc_attr( $vuln['fixed_in'] ); ?>"
+			data-detected-at="<?php echo esc_attr( $vuln['detected_at'] ); ?>">
 
 			<!-- Card header -->
 			<div class="erdo-craguard-ir-card__head">
@@ -237,21 +261,21 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 					$stage_keys = array( 'early_warning', 'notification', 'final_report' );
 					$last_idx   = count( $stage_keys ) - 1;
 					foreach ( $stage_keys as $si => $stage_key ) :
-						$stage   = $vuln['stages'][ $stage_key ];
-						$display = erdo_craguard_ir_stage_display( $stage['deadline_ts'], $stage['reported_at'], $now_ts );
-						$status  = $display['status'];
-						$badge   = $display['badge'];
+						$stage        = $vuln['stages'][ $stage_key ];
+						$display      = erdo_craguard_ir_stage_display( $stage['deadline_ts'], $stage['reported_at'], $now_ts );
+						$stage_status = $display['status'];
+						$badge        = $display['badge'];
 						?>
 
-					<div class="erdo-craguard-ir-stage erdo-craguard-ir-stage--<?php echo esc_attr( $status ); ?>"
-						 data-stage="<?php echo esc_attr( $stage_key ); ?>">
+					<div class="erdo-craguard-ir-stage erdo-craguard-ir-stage--<?php echo esc_attr( $stage_status ); ?>"
+						data-stage="<?php echo esc_attr( $stage_key ); ?>">
 
 						<!-- Indicator column -->
 						<div class="erdo-craguard-ir-stage__track">
 							<div class="erdo-craguard-ir-stage__dot">
-								<?php if ( 'done' === $status ) : ?>
+								<?php if ( 'done' === $stage_status ) : ?>
 									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-label="Reported"><polyline points="20 6 9 17 4 12"/></svg>
-								<?php elseif ( 'overdue' === $status ) : ?>
+								<?php elseif ( 'overdue' === $stage_status ) : ?>
 									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-label="Overdue"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
 								<?php endif; ?>
 							</div>
@@ -268,13 +292,13 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 									Due: <?php echo esc_html( wp_date( 'M j, H:i', $stage['deadline_ts'] ) ); ?>
 								</span>
 								<?php if ( $badge ) : ?>
-									<span class="erdo-craguard-ir-stage__badge erdo-craguard-ir-stage__badge--<?php echo esc_attr( $status ); ?>">
+									<span class="erdo-craguard-ir-stage__badge erdo-craguard-ir-stage__badge--<?php echo esc_attr( $stage_status ); ?>">
 										<?php echo esc_html( $badge ); ?>
 									</span>
 								<?php endif; ?>
 							</div>
 
-							<?php if ( 'done' === $status ) : ?>
+							<?php if ( 'done' === $stage_status ) : ?>
 								<div class="erdo-craguard-ir-stage__done-label">
 									Reported: <?php echo esc_html( wp_date( 'M j, Y H:i', strtotime( $stage['reported_at'] ) ) ); ?>
 								</div>
@@ -303,8 +327,8 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 
 				<div class="erdo-craguard-ir-report-output" hidden>
 					<textarea class="erdo-craguard-doc-textarea erdo-craguard-ir-report-text"
-							  rows="18" readonly
-							  aria-label="Incident report template"></textarea>
+								rows="18" readonly
+								aria-label="Incident report template"></textarea>
 					<div class="erdo-craguard-ir-report-toolbar">
 						<button type="button" class="button erdo-craguard-ir-copy-btn">
 							<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>

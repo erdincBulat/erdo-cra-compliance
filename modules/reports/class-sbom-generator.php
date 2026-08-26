@@ -30,35 +30,44 @@ class Erdo_CRAGuard_Sbom_Generator {
 
 		// WordPress core.
 		$components[] = array(
-			'type'        => 'platform',
-			'bom-ref'     => 'wordpress-core',
-			'name'        => 'WordPress',
-			'version'     => $wp_version,
-			'description' => 'Open-source content management system',
-			'supplier'    => array( 'name' => 'WordPress.org' ),
-			'licenses'    => array(
+			'type'               => 'platform',
+			'bom-ref'            => 'wordpress-core',
+			'name'               => 'WordPress',
+			'version'            => $wp_version,
+			'description'        => 'Open-source content management system',
+			'supplier'           => array( 'name' => 'WordPress.org' ),
+			'licenses'           => array(
 				array( 'license' => array( 'id' => 'GPL-2.0-or-later' ) ),
 			),
 			'purl'               => 'pkg:wordpress/wordpress@' . $wp_version,
 			'externalReferences' => array(
-				array( 'type' => 'website', 'url' => 'https://wordpress.org' ),
-				array( 'type' => 'vcs',     'url' => 'https://github.com/WordPress/WordPress' ),
+				array(
+					'type' => 'website',
+					'url'  => 'https://wordpress.org',
+				),
+				array(
+					'type' => 'vcs',
+					'url'  => 'https://github.com/WordPress/WordPress',
+				),
 			),
 		);
 
 		// PHP runtime.
 		$components[] = array(
-			'type'     => 'platform',
-			'bom-ref'  => 'php-runtime',
-			'name'     => 'PHP',
-			'version'  => PHP_VERSION,
-			'supplier' => array( 'name' => 'The PHP Group' ),
-			'licenses' => array(
+			'type'               => 'platform',
+			'bom-ref'            => 'php-runtime',
+			'name'               => 'PHP',
+			'version'            => PHP_VERSION,
+			'supplier'           => array( 'name' => 'The PHP Group' ),
+			'licenses'           => array(
 				array( 'license' => array( 'id' => 'PHP-3.01' ) ),
 			),
 			'purl'               => 'pkg:github/php/php-src@' . PHP_VERSION,
 			'externalReferences' => array(
-				array( 'type' => 'website', 'url' => 'https://php.net' ),
+				array(
+					'type' => 'website',
+					'url'  => 'https://php.net',
+				),
 			),
 		);
 
@@ -100,7 +109,10 @@ class Erdo_CRAGuard_Sbom_Generator {
 
 			if ( ! empty( $data['PluginURI'] ) ) {
 				$component['externalReferences'] = array(
-					array( 'type' => 'website', 'url' => esc_url_raw( $data['PluginURI'] ) ),
+					array(
+						'type' => 'website',
+						'url'  => esc_url_raw( $data['PluginURI'] ),
+					),
 				);
 			}
 
@@ -131,7 +143,10 @@ class Erdo_CRAGuard_Sbom_Generator {
 
 			if ( $theme->get( 'ThemeURI' ) ) {
 				$theme_component['externalReferences'] = array(
-					array( 'type' => 'website', 'url' => esc_url_raw( $theme->get( 'ThemeURI' ) ) ),
+					array(
+						'type' => 'website',
+						'url'  => esc_url_raw( $theme->get( 'ThemeURI' ) ),
+					),
 				);
 			}
 
@@ -172,10 +187,10 @@ class Erdo_CRAGuard_Sbom_Generator {
 			'declarations' => array(
 				'standards' => array(
 					array(
-						'bom-ref'     => 'std-cra-2024',
-						'name'        => 'EU Cyber Resilience Act',
-						'version'     => '2024/2847',
-						'description' => 'Regulation (EU) 2024/2847 — horizontal cybersecurity requirements for products with digital elements',
+						'bom-ref'            => 'std-cra-2024',
+						'name'               => 'EU Cyber Resilience Act',
+						'version'            => '2024/2847',
+						'description'        => 'Regulation (EU) 2024/2847 — horizontal cybersecurity requirements for products with digital elements',
 						'externalReferences' => array(
 							array(
 								'type' => 'documentation',
@@ -229,8 +244,8 @@ class Erdo_CRAGuard_Sbom_Generator {
 			return array();
 		}
 
-		$vulns       = array();
-		$loop_index  = 0;
+		$vulns      = array();
+		$loop_index = 0;
 
 		foreach ( $rows as $row ) {
 			$f = json_decode( $row->findings, true );
@@ -238,10 +253,11 @@ class Erdo_CRAGuard_Sbom_Generator {
 				continue;
 			}
 
-			$cve     = ! empty( $f['cve'] )     ? $f['cve']     : '';
+			$cve     = ! empty( $f['cve'] ) ? $f['cve'] : '';
 			$vuln_id = ! empty( $f['vuln_id'] ) ? $f['vuln_id'] : '';
-			$id      = $cve ?: $vuln_id;
-			$bom_ref = 'vuln-' . sanitize_key( $id ?: 'ps-' . $row->plugin_slug . '-' . $loop_index );
+			$id      = $cve ? $cve : $vuln_id;
+			$id_slug = $id ? $id : ( 'ps-' . $row->plugin_slug . '-' . $loop_index );
+			$bom_ref = 'vuln-' . sanitize_key( $id_slug );
 
 			$entry = array(
 				'bom-ref' => $bom_ref,
@@ -282,7 +298,10 @@ class Erdo_CRAGuard_Sbom_Generator {
 				$ext_refs = array();
 				foreach ( $f['references'] as $ref_url ) {
 					if ( is_string( $ref_url ) && filter_var( $ref_url, FILTER_VALIDATE_URL ) ) {
-						$ext_refs[] = array( 'type' => 'advisory', 'url' => esc_url_raw( $ref_url ) );
+						$ext_refs[] = array(
+							'type' => 'advisory',
+							'url'  => esc_url_raw( $ref_url ),
+						);
 					}
 				}
 				if ( ! empty( $ext_refs ) ) {

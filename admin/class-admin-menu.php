@@ -110,6 +110,9 @@ class Erdo_CRAGuard_Admin_Menu {
 
 	// ── Page renderers ────────────────────────────────────────────────────────
 
+	/**
+	 * Render the main compliance dashboard page.
+	 */
 	public function render_dashboard() {
 		if ( ! current_user_can( 'erdo_craguard_view_dashboard' ) ) {
 			wp_die( 'You do not have permission to view this page.' );
@@ -117,6 +120,9 @@ class Erdo_CRAGuard_Admin_Menu {
 		require_once ERDO_CRAGUARD_PATH . 'admin/partials/dashboard.php';
 	}
 
+	/**
+	 * Render the CRA compliance checklist page.
+	 */
 	public function render_checklist() {
 		if ( ! current_user_can( 'erdo_craguard_view_dashboard' ) ) {
 			wp_die( 'You do not have permission to view this page.' );
@@ -124,6 +130,9 @@ class Erdo_CRAGuard_Admin_Menu {
 		require_once ERDO_CRAGUARD_PATH . 'admin/partials/cra-checklist.php';
 	}
 
+	/**
+	 * Render the scan results page.
+	 */
 	public function render_scan_results() {
 		if ( ! current_user_can( 'erdo_craguard_view_dashboard' ) ) {
 			wp_die( 'You do not have permission to view this page.' );
@@ -131,6 +140,9 @@ class Erdo_CRAGuard_Admin_Menu {
 		require_once ERDO_CRAGUARD_PATH . 'admin/partials/scan-results.php';
 	}
 
+	/**
+	 * Render the vulnerability reporting stages page.
+	 */
 	public function render_vuln_reports() {
 		if ( ! current_user_can( 'erdo_craguard_view_dashboard' ) ) {
 			wp_die( 'You do not have permission to view this page.' );
@@ -138,6 +150,9 @@ class Erdo_CRAGuard_Admin_Menu {
 		require_once ERDO_CRAGUARD_PATH . 'admin/partials/vuln-reports.php';
 	}
 
+	/**
+	 * Render the developer tools page (VDP, SBOM, security.txt, Declaration).
+	 */
 	public function render_developer_tools() {
 		if ( ! current_user_can( 'erdo_craguard_view_technical' ) ) {
 			wp_die( 'You do not have permission to view this page.' );
@@ -145,6 +160,9 @@ class Erdo_CRAGuard_Admin_Menu {
 		require_once ERDO_CRAGUARD_PATH . 'admin/partials/developer-tools.php';
 	}
 
+	/**
+	 * Render the settings page.
+	 */
 	public function render_settings() {
 		if ( ! current_user_can( 'erdo_craguard_manage_settings' ) ) {
 			wp_die( 'You do not have permission to view this page.' );

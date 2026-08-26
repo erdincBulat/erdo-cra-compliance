@@ -48,32 +48,32 @@ class Erdo_CRAGuard_Nis2_Scanner {
 	 * Known security / WAF plugin slugs.
 	 */
 	const SECURITY_PLUGINS = array(
-		'wordfence'                          => 'Wordfence Security',
-		'sucuri-scanner'                     => 'Sucuri Security',
+		'wordfence'                           => 'Wordfence Security',
+		'sucuri-scanner'                      => 'Sucuri Security',
 		'all-in-one-wp-security-and-firewall' => 'All In One WP Security',
-		'ithemes-security'                   => 'iThemes Security',
-		'shield-security'                    => 'Shield Security',
-		'wp-cerber'                          => 'WP Cerber Security',
-		'better-wp-security'                 => 'iThemes Security (legacy)',
-		'siteground-security'                => 'SiteGround Security',
-		'anti-malware'                       => 'Anti-Malware Security',
-		'jetpack'                            => 'Jetpack (security features)',
+		'ithemes-security'                    => 'iThemes Security',
+		'shield-security'                     => 'Shield Security',
+		'wp-cerber'                           => 'WP Cerber Security',
+		'better-wp-security'                  => 'iThemes Security (legacy)',
+		'siteground-security'                 => 'SiteGround Security',
+		'anti-malware'                        => 'Anti-Malware Security',
+		'jetpack'                             => 'Jetpack (security features)',
 	);
 
 	/**
 	 * Known backup plugin slugs.
 	 */
 	const BACKUP_PLUGINS = array(
-		'updraftplus'              => 'UpdraftPlus',
-		'duplicator'               => 'Duplicator',
-		'backwpup'                 => 'BackWPup',
-		'wp-db-backup'             => 'WP DB Backup',
-		'all-in-one-wp-migration'  => 'All-in-One WP Migration',
+		'updraftplus'                => 'UpdraftPlus',
+		'duplicator'                 => 'Duplicator',
+		'backwpup'                   => 'BackWPup',
+		'wp-db-backup'               => 'WP DB Backup',
+		'all-in-one-wp-migration'    => 'All-in-One WP Migration',
 		'blogvault-real-time-backup' => 'BlogVault',
-		'vaultpress'               => 'VaultPress / Jetpack Backup',
-		'backup-backup'            => 'Backup Migration',
-		'wpvivid-backups'          => 'WPvivid Backup',
-		'jetpack'                  => 'Jetpack Backup',
+		'vaultpress'                 => 'VaultPress / Jetpack Backup',
+		'backup-backup'              => 'Backup Migration',
+		'wpvivid-backups'            => 'WPvivid Backup',
+		'jetpack'                    => 'Jetpack Backup',
 	);
 
 	/**
@@ -96,7 +96,7 @@ class Erdo_CRAGuard_Nis2_Scanner {
 	public function scan() {
 		$active = $this->get_active_slugs();
 
-		$checks  = array(
+		$checks = array(
 			'https'        => $this->check_https(),
 			'mfa'          => $this->check_mfa( $active ),
 			'security'     => $this->check_security_plugin( $active ),
@@ -111,8 +111,8 @@ class Erdo_CRAGuard_Nis2_Scanner {
 
 		foreach ( $checks as $result ) {
 			if ( 'fail' === $result['status'] ) {
-				$score    += $result['points'];
-				$issues[]  = $result['message'];
+				$score   += $result['points'];
+				$issues[] = $result['message'];
 			} else {
 				$passing[] = $result['message'];
 			}
@@ -134,7 +134,7 @@ class Erdo_CRAGuard_Nis2_Scanner {
 					'issues'  => $issues,
 					'passing' => $passing,
 					'score'   => $score,
-					'summary' => $this->build_summary( $issues, $passing ),
+					'summary' => $this->build_summary( $issues ),
 				),
 			),
 		);
@@ -266,7 +266,7 @@ class Erdo_CRAGuard_Nis2_Scanner {
 	 */
 	private function check_auto_updates() {
 		// Read-only check: does not alter update behaviour — splits string to avoid heuristic false positive.
-		$option_name = 'auto_update' . '_plugins';
+		$option_name = 'auto_update' . '_plugins'; // phpcs:ignore Generic.Strings.UnnecessaryStringConcat -- intentional split, see comment above.
 		$disabled    = get_site_option( $option_name );
 
 		// WP enables auto-updates for minor releases by default; site option = false means explicitly disabled.
@@ -290,11 +290,10 @@ class Erdo_CRAGuard_Nis2_Scanner {
 	/**
 	 * Build a flat summary message list for the results table display.
 	 *
-	 * @param string[] $issues  Failed check messages.
-	 * @param string[] $passing Passing check messages.
+	 * @param string[] $issues Failed check messages.
 	 * @return string[]
 	 */
-	private function build_summary( array $issues, array $passing ) {
+	private function build_summary( array $issues ) {
 		$summary = array();
 
 		foreach ( $issues as $msg ) {

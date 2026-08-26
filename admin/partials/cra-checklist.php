@@ -15,7 +15,7 @@ $checklist_state = get_option( 'erdo_craguard_checklist_state', array() );
 
 // 26-item CRA compliance checklist organised by obligation area.
 $categories = array(
-	'security' => array(
+	'security'      => array(
 		'title' => 'Product Security',
 		'icon'  => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
 		'color' => 'blue',
@@ -45,7 +45,7 @@ $categories = array(
 			'vuln_6' => 'SBOM (Software Bill of Materials) generated and kept up to date',
 		),
 	),
-	'incident' => array(
+	'incident'      => array(
 		'title' => 'Incident Reporting',
 		'icon'  => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
 		'color' => 'red',
@@ -70,7 +70,7 @@ $categories = array(
 			'doc_5' => 'CE marking process understood and implementation timeline established',
 		),
 	),
-	'lifecycle' => array(
+	'lifecycle'     => array(
 		'title' => 'Support & Lifecycle',
 		'icon'  => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
 		'color' => 'green',
@@ -139,7 +139,7 @@ if ( $pct_complete >= 80 ) {
 					<?php elseif ( $pct_complete >= 80 ) : ?>
 					Nearly there — <?php echo esc_html( $total_items - $total_completed ); ?> items left
 					<?php else : ?>
-					<?php echo esc_html( $total_items - $total_completed ); ?> items remaining
+						<?php echo esc_html( $total_items - $total_completed ); ?> items remaining
 					<?php endif; ?>
 				</span>
 			</div>
@@ -147,28 +147,30 @@ if ( $pct_complete >= 80 ) {
 	</div>
 
 	<!-- ── Category sections ────────────────────────────────────── -->
-	<?php foreach ( $categories as $cat_key => $cat ) :
-		$cat_ids       = array_keys( $cat['items'] );
+	<?php
+	foreach ( $categories as $cat_key => $category ) :
+		$cat_ids       = array_keys( $category['items'] );
 		$cat_completed = count( array_intersect( $cat_ids, array_keys( $checklist_state ) ) );
-		$cat_total     = count( $cat['items'] );
-	?>
+		$cat_total     = count( $category['items'] );
+		?>
 	<div class="erdo-craguard-cl-section" id="erdo-cl-section-<?php echo esc_attr( $cat_key ); ?>">
 		<div class="erdo-craguard-cl-section__header">
 			<div class="erdo-craguard-cl-section__header-left">
-				<span class="erdo-craguard-cl-section__icon erdo-craguard-cl-section__icon--<?php echo esc_attr( $cat['color'] ); ?>" aria-hidden="true">
-					<?php echo $cat['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG is hardcoded above ?>
+				<span class="erdo-craguard-cl-section__icon erdo-craguard-cl-section__icon--<?php echo esc_attr( $category['color'] ); ?>" aria-hidden="true">
+					<?php echo $category['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG is hardcoded above ?>
 				</span>
-				<span class="erdo-craguard-cl-section__title"><?php echo esc_html( $cat['title'] ); ?></span>
-				<span class="erdo-craguard-cl-section__ref"><?php echo esc_html( $cat['ref'] ); ?></span>
+				<span class="erdo-craguard-cl-section__title"><?php echo esc_html( $category['title'] ); ?></span>
+				<span class="erdo-craguard-cl-section__ref"><?php echo esc_html( $category['ref'] ); ?></span>
 			</div>
 			<span class="erdo-craguard-cl-section__tally">
 				<?php echo esc_html( $cat_completed ); ?> / <?php echo esc_html( $cat_total ); ?>
 			</span>
 		</div>
 		<div class="erdo-craguard-cl-section__items">
-			<?php foreach ( $cat['items'] as $item_id => $item_label ) :
+			<?php
+			foreach ( $category['items'] as $item_id => $item_label ) :
 				$is_checked = isset( $checklist_state[ $item_id ] );
-			?>
+				?>
 			<label class="erdo-craguard-cl-item<?php echo $is_checked ? ' is-checked' : ''; ?>" for="erdo-cl-<?php echo esc_attr( $item_id ); ?>">
 				<input
 					type="checkbox"
