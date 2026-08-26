@@ -26,7 +26,7 @@ class Erdo_CRAGuard_Plugin_Scanner {
 	const CACHE_TTL = 43200;
 
 	/** Timeout for each WP.org HTTP request in seconds. */
-	const HTTP_TIMEOUT = 10;
+	const HTTP_TIMEOUT = 5;
 
 	/** @var Erdo_CRAGuard_Risk_Scorer */
 	private $scorer;
@@ -134,9 +134,10 @@ class Erdo_CRAGuard_Plugin_Scanner {
 		$cache_key = 'erdo_craguard_wporg_' . sanitize_key( $slug );
 		$cached    = get_transient( $cache_key );
 
+		// '__miss__' sentinel = previously tried and failed; distinguishes from "not cached yet"
+		// because get_transient() returns false both for missing keys and stored false values.
 		if ( false !== $cached ) {
-			// null means "previously tried and failed" — return without re-requesting.
-			return $cached ?: null;
+			return '__miss__' === $cached ? null : $cached;
 		}
 
 		$url      = sprintf( self::WPORG_API_URL, rawurlencode( $slug ) );
@@ -149,15 +150,14 @@ class Erdo_CRAGuard_Plugin_Scanner {
 		);
 
 		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			// Cache failure for 1 hour to avoid hammering WP.org.
-			set_transient( $cache_key, false, HOUR_IN_SECONDS );
+			set_transient( $cache_key, '__miss__', HOUR_IN_SECONDS );
 			return null;
 		}
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 
 		if ( empty( $body ) ) {
-			set_transient( $cache_key, false, HOUR_IN_SECONDS );
+			set_transient( $cache_key, '__miss__', HOUR_IN_SECONDS );
 			return null;
 		}
 

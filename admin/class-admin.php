@@ -87,7 +87,7 @@ class Erdo_CRAGuard_Admin {
 		// Pass AJAX URL and nonces to JS.
 		wp_localize_script(
 			'erdo-craguard-admin',
-			'erdoCRAGuard',
+			'erdo_craguard',
 			array(
 				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
 				'nonces'       => array(

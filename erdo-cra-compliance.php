@@ -1,13 +1,11 @@
 <?php
 /**
  * Plugin Name:       Erdo CRA Compliance
- * Plugin URI:        https://github.com/erdincbulat/erdo-cra-compliance
  * Description:       EU Cyber Resilience Act (CRA), GDPR, and NIS2 compliance panel for WordPress. Scans installed plugins for CRA readiness, generates VDP policies, SBOM, security.txt, and PDF compliance reports.
- * Version:           1.0.1
+ * Version:           1.0.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Erdinc Bulat
- * Author URI:        https://github.com/erdincbulat
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       erdo-cra-compliance
@@ -21,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin version constant.
-define( 'ERDO_CRAGUARD_VERSION', '1.0.1' );
+define( 'ERDO_CRAGUARD_VERSION', '1.0.0' );
 
 // Plugin root file path.
 define( 'ERDO_CRAGUARD_FILE', __FILE__ );
@@ -110,21 +108,6 @@ function erdo_craguard_autoload( $class_name ) {
 }
 
 spl_autoload_register( 'erdo_craguard_autoload' );
-
-/**
- * Register 'weekly' cron recurrence interval — not built into WP core.
- * Registered at file-load time so it is available during activation too.
- */
-function erdo_craguard_cron_schedules( $schedules ) {
-	if ( ! isset( $schedules['weekly'] ) ) {
-		$schedules['weekly'] = array(
-			'interval' => WEEK_IN_SECONDS,
-			'display'  => 'Once Weekly',
-		);
-	}
-	return $schedules;
-}
-add_filter( 'cron_schedules', 'erdo_craguard_cron_schedules' );
 
 /**
  * Activation hook — runs on plugin activation.

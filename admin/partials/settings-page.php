@@ -25,4 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 		?>
 	</form>
 
+	<p style="margin-top: 20px; color: #646970; font-size: 12px;">
+		This plugin provides compliance assistance tools only. It does not constitute legal advice and does not guarantee regulatory compliance. Consult a qualified legal professional for your specific situation.
+	</p>
+
 </div><!-- .erdo-craguard-wrap -->

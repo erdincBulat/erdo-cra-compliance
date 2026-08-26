@@ -194,15 +194,41 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 				Download Report
 			</button>
 			<?php endif; ?>
+			<?php
+			$scan_cooldown_remaining = 0;
+			if ( $last_scan ) {
+				$elapsed  = time() - strtotime( $last_scan );
+				$cooldown = 5 * MINUTE_IN_SECONDS;
+				if ( $elapsed < $cooldown ) {
+					$scan_cooldown_remaining = (int) ( $cooldown - $elapsed );
+				}
+			}
+			?>
 			<button
 				type="button"
 				class="button button-primary erdo-craguard-scan-btn"
 				data-nonce="<?php echo esc_attr( wp_create_nonce( 'erdo_craguard_run_scan' ) ); ?>"
+				data-cooldown="<?php echo esc_attr( $scan_cooldown_remaining ); ?>"
+				<?php echo $scan_cooldown_remaining > 0 ? 'disabled' : ''; ?>
 			>
 				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-				Scan Now
+				<?php echo $scan_cooldown_remaining > 0
+					? esc_html( 'Next scan in ' . (int) ceil( $scan_cooldown_remaining / 60 ) . ' min' )
+					: 'Scan Now'; ?>
 			</button>
 		</div>
+	</div>
+
+	<!-- ── Scan progress (shown during active scan) ─────────────── -->
+	<div class="erdo-craguard-scan-progress" style="display:none;" aria-live="polite">
+		<div class="erdo-craguard-scan-progress__header">
+			<div class="erdo-craguard-scan-progress__dot"></div>
+			<span class="erdo-craguard-scan-progress__title">Running compliance scan…</span>
+		</div>
+		<div class="erdo-craguard-scan-progress__bar">
+			<div class="erdo-craguard-scan-progress__fill"></div>
+		</div>
+		<p class="erdo-craguard-scan-progress__label">Scanning installed plugins via WP.org API…</p>
 	</div>
 
 	<!-- ── Empty state ─────────────────────────────────────────── -->
@@ -480,16 +506,5 @@ $results_url = admin_url( 'admin.php?page=erdo-craguard-scan-results' );
 		<?php endif; ?>
 	</div>
 
-	<!-- ── Scan progress (shown during active scan) ─────────────── -->
-	<div class="erdo-craguard-scan-progress" style="display:none;" aria-live="polite">
-		<div class="erdo-craguard-scan-progress__header">
-			<div class="erdo-craguard-scan-progress__dot"></div>
-			<span class="erdo-craguard-scan-progress__title">Running compliance scan…</span>
-		</div>
-		<div class="erdo-craguard-scan-progress__bar">
-			<div class="erdo-craguard-scan-progress__fill"></div>
-		</div>
-		<p class="erdo-craguard-scan-progress__label">Scanning installed plugins via WP.org API…</p>
-	</div>
 
 </div><!-- .erdo-craguard-wrap -->

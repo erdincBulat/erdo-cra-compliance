@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a class method; variables are in local scope, not global scope.
+
 $checklist_state = get_option( 'erdo_craguard_checklist_state', array() );
 
 // 26-item CRA compliance checklist organised by obligation area.

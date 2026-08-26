@@ -50,6 +50,13 @@ $site_url = get_site_url();
 		<span class="erdo-craguard-api-strip__note">Requires authentication · Returns CycloneDX 1.5 JSON</span>
 	</div>
 
+	<!-- Legal disclaimer notice -->
+	<div class="notice notice-warning inline" style="margin: 0 0 16px; padding: 10px 14px; border-left-color: #f0b429;">
+		<p style="margin: 0; font-size: 13px;">
+			<strong>Legal notice:</strong> Generated documents are templates and starting points only. They do not constitute legal advice and do not guarantee regulatory compliance. Review all outputs with a qualified legal or compliance professional before regulatory use.
+		</p>
+	</div>
+
 	<!-- Tool cards grid -->
 	<div class="erdo-craguard-tools-grid">
 
@@ -65,8 +72,8 @@ $site_url = get_site_url();
 				</div>
 			</div>
 			<p class="erdo-craguard-tool-card__desc">
-				Generate a CRA Article 14-compliant VDP document pre-filled with your site name,
-				contact email, and response timeline. Publish it at
+				Generate a VDP policy template pre-filled with your site name,
+				contact email, and response timeline. Review and customise before publishing at
 				<code><?php echo esc_html( get_site_url() ); ?>/security-policy</code>.
 			</p>
 			<div class="erdo-craguard-tool-card__actions">

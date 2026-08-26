@@ -52,7 +52,7 @@ Two EU deadlines apply to most WordPress sites and plugins: a **Vulnerability Di
 
 **VDP Generator** — a ready-to-publish Vulnerability Disclosure Policy pre-filled with your site details, auto-served at `/.well-known/security.txt` (RFC 9116).
 
-**SBOM Generator** — a CycloneDX 1.4 JSON Software Bill of Materials covering WordPress core, active plugins, and the active theme.
+**SBOM Generator** — a CycloneDX 1.5 JSON Software Bill of Materials covering WordPress core, active plugins, and the active theme.
 
 **Conformity Declaration Template** — a structured self-assessment checklist covering CRA Articles 10/11/14, GDPR Articles 25/32/30, and NIS2 Articles 21/23.
 

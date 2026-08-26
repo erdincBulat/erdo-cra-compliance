@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a class method; variables are in local scope, not global scope.
+
 global $wpdb;
 
 $table         = $wpdb->prefix . 'erdo_craguard_scan_results';
@@ -118,7 +120,7 @@ endif;
 $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 ?>
 
-<div class="erdo-craguard-wrap">
+<div class="wrap erdo-craguard-wrap">
 
 	<!-- ── Header ──────────────────────────────────────────────────────────── -->
 	<div class="erdo-craguard-header">

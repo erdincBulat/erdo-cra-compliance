@@ -85,14 +85,12 @@ class Erdo_CRAGuard_Pdf_Generator {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT * FROM %i ORDER BY scan_type, scanned_at DESC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
+				'SELECT * FROM %i ORDER BY scan_type, risk_level DESC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
 				$table,
 				500
 			),
 			ARRAY_A
 		);
-
-		$risk_order = array( 'high' => 0, 'medium' => 1, 'low' => 2, 'unknown' => 3 );
 
 		$cra_rows  = array();
 		$gdpr_rows = array();
@@ -107,16 +105,6 @@ class Erdo_CRAGuard_Pdf_Generator {
 				}
 			}
 		}
-
-		// Sort CRA rows: high → medium → low → unknown.
-		usort(
-			$cra_rows,
-			function ( $a, $b ) use ( $risk_order ) {
-				$a_order = isset( $risk_order[ $a['risk_level'] ] ) ? $risk_order[ $a['risk_level'] ] : 99;
-				$b_order = isset( $risk_order[ $b['risk_level'] ] ) ? $risk_order[ $b['risk_level'] ] : 99;
-				return $a_order - $b_order;
-			}
-		);
 
 		$counts = array( 'high' => 0, 'medium' => 0, 'low' => 0, 'unknown' => 0 );
 		foreach ( $cra_rows as $row ) {
@@ -163,7 +151,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->text_color( self::C_BLUE );
 		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
 		$this->pdf->SetXY( self::MARGIN, 13 );
-		$this->pdf->Cell( self::CONTENT_W, 5, 'ERDO CRA COMPLIANCE', 0, 1, 'L' );
+		$this->pdf->Cell( self::CONTENT_W, 5, 'ERDO CRAGUARD', 0, 1, 'L' );
 
 		$this->text_color( self::C_WHITE );
 		$this->pdf->SetFont( 'Helvetica', 'B', 26 );
@@ -488,7 +476,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'HIGH',
 			'color'    => self::C_AMBER,
-			'text'     => 'Publish your Vulnerability Disclosure Policy before September 11, 2026 (CRA Article 14). Generate one in Erdo CRA Compliance > Developer Tools.',
+			'text'     => 'Publish your Vulnerability Disclosure Policy before September 11, 2026 (CRA Article 14). Generate one in CRAGuard > Developer Tools.',
 		);
 
 		$items[] = array(
@@ -513,7 +501,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'LOW',
 			'color'    => self::C_GREEN,
-			'text'     => 'Schedule weekly automated scans via Erdo CRA Compliance > Settings to monitor compliance drift.',
+			'text'     => 'Schedule weekly automated scans via CRAGuard > Settings to monitor compliance drift.',
 		);
 
 		foreach ( $items as $item ) {

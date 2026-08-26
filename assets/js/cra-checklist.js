@@ -57,9 +57,9 @@
 
 		$label.toggleClass( 'is-checked', checked );
 
-		$.post( erdoCRAGuard.ajaxUrl, {
+		$.post( erdo_craguard.ajaxUrl, {
 			action:  'erdo_craguard_save_checklist',
-			nonce:   erdoCRAGuard.nonces.saveChecklist,
+			nonce:   erdo_craguard.nonces.saveChecklist,
 			item_id: itemId,
 			checked: checked ? 'true' : 'false',
 		} )

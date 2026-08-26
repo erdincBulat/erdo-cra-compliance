@@ -12,7 +12,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside render method; variables are local to that function scope.
 
 global $wpdb;
-$table   = $wpdb->prefix . 'erdo_craguard_scan_results';
+$table     = $wpdb->prefix . 'erdo_craguard_scan_results';
+$last_scan = get_option( 'erdo_craguard_last_scan_at', null );
+
+$scan_cooldown_remaining = 0;
+if ( $last_scan ) {
+	$elapsed  = time() - strtotime( $last_scan );
+	$cooldown = 5 * MINUTE_IN_SECONDS;
+	if ( $elapsed < $cooldown ) {
+		$scan_cooldown_remaining = (int) ( $cooldown - $elapsed );
+	}
+}
 $results = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	$wpdb->prepare(
 		'SELECT * FROM %i ORDER BY scanned_at DESC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
@@ -48,9 +58,13 @@ $results_url = esc_url( admin_url( 'admin.php?page=erdo-craguard-scan-results' )
 				type="button"
 				class="button button-primary erdo-craguard-scan-btn"
 				data-nonce="<?php echo esc_attr( wp_create_nonce( 'erdo_craguard_run_scan' ) ); ?>"
+				data-cooldown="<?php echo esc_attr( $scan_cooldown_remaining ); ?>"
+				<?php echo $scan_cooldown_remaining > 0 ? 'disabled' : ''; ?>
 			>
 				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-				Run New Scan
+				<?php echo $scan_cooldown_remaining > 0
+					? esc_html( 'Next scan in ' . (int) ceil( $scan_cooldown_remaining / 60 ) . ' min' )
+					: 'Run New Scan'; ?>
 			</button>
 		</div>
 	</div>

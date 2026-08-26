@@ -35,6 +35,22 @@ class Erdo_CRAGuard_Admin_Ajax {
 			wp_send_json_error( array( 'message' => 'Permission denied.' ), 403 );
 		}
 
+		// Rate limit: enforce a minimum 5-minute gap between scans.
+		$last_scan_at = get_option( 'erdo_craguard_last_scan_at' );
+		if ( $last_scan_at ) {
+			$elapsed  = time() - strtotime( $last_scan_at );
+			$cooldown = 5 * MINUTE_IN_SECONDS;
+			if ( $elapsed < $cooldown ) {
+				wp_send_json_error(
+					array(
+						'message'          => 'Last scan completed ' . human_time_diff( strtotime( $last_scan_at ) ) . ' ago. Next scan available in ' . ceil( ( $cooldown - $elapsed ) / 60 ) . ' minute(s).',
+						'cooldown_seconds' => (int) ( $cooldown - $elapsed ),
+					),
+					429
+				);
+			}
+		}
+
 		// phpcs:ignore WordPress.Security.NonceVerification -- nonce verified above via check_ajax_referer
 		$raw_frameworks = isset( $_POST['frameworks'] )
 			? array_map( 'sanitize_key', wp_unslash( (array) $_POST['frameworks'] ) )
@@ -48,27 +64,20 @@ class Erdo_CRAGuard_Admin_Ajax {
 
 		$job_id = 'scan_' . time() . '_' . wp_generate_uuid4();
 
-		// Allow the scan to run without a hard PHP time limit — avoids stale locks
-		// caused by SIGALRM-style timeouts where `finally` cannot execute.
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, Squiz.PHP.DiscouragedFunctions.Discouraged
 		}
 
-		// Guard against concurrent scans.
-		// Store a Unix timestamp (not boolean) so stale locks can be detected:
-		// if the last scan started > 3 minutes ago and is still "running", treat
-		// the lock as stale (PHP likely timed out without clearing it) and allow
-		// a new scan to proceed.
+		// Concurrent scan guard — stale after 90 seconds.
 		$lock_started = get_transient( 'erdo_craguard_scan_running' );
-		if ( false !== $lock_started && ( time() - (int) $lock_started ) < 3 * MINUTE_IN_SECONDS ) {
+		if ( false !== $lock_started && ( time() - (int) $lock_started ) < 90 ) {
 			wp_send_json_error(
-				array( 'message' => 'A scan is already in progress. Please wait a moment and try again.' ),
+				array( 'message' => 'A scan is already in progress. Please wait a moment.' ),
 				409
 			);
 		}
 
-		set_transient( 'erdo_craguard_scan_running', time(), 5 * MINUTE_IN_SECONDS );
-		set_transient( 'erdo_craguard_job_' . $job_id, array( 'status' => 'running', 'progress' => 0 ), HOUR_IN_SECONDS );
+		set_transient( 'erdo_craguard_scan_running', time(), 3 * MINUTE_IN_SECONDS );
 		update_option( 'erdo_craguard_last_scan_job', $job_id );
 
 		try {
@@ -89,7 +98,6 @@ class Erdo_CRAGuard_Admin_Ajax {
 				$all_results  = array_merge( $all_results, $nis2_scanner->scan() );
 			}
 
-			// Patchstack vulnerability scan — runs automatically if API key is configured.
 			$patchstack = new Erdo_CRAGuard_Patchstack_Service();
 			if ( $patchstack->has_api_key() ) {
 				$ps_results  = $patchstack->scan_plugins( $this->get_active_plugin_list() );
@@ -98,36 +106,23 @@ class Erdo_CRAGuard_Admin_Ajax {
 
 			$summary = $this->build_scan_summary( $all_results );
 
-			set_transient(
-				'erdo_craguard_job_' . $job_id,
-				array(
-					'status'     => 'completed',
-					'progress'   => 100,
-					'summary'    => $summary,
-					'frameworks' => $frameworks,
-					'scanned_at' => current_time( 'mysql' ),
-				),
-				HOUR_IN_SECONDS
-			);
+			// Delete lock BEFORE wp_send_json — wp_send_json calls die() which prevents
+			// finally blocks from running, so cleanup must happen here explicitly.
+			delete_transient( 'erdo_craguard_scan_running' );
 
 			wp_send_json_success(
 				array(
-					'job_id'  => $job_id,
-					'status'  => 'completed',
-					'summary' => $summary,
-					'message' => 'Scan completed successfully.',
+					'job_id'           => $job_id,
+					'status'           => 'completed',
+					'summary'          => $summary,
+					'message'          => 'Scan completed successfully.',
+					'cooldown_seconds' => 5 * MINUTE_IN_SECONDS,
 				)
 			);
 
 		} catch ( \Throwable $e ) {
-			set_transient(
-				'erdo_craguard_job_' . $job_id,
-				array( 'status' => 'failed', 'message' => 'Scan error.' ),
-				HOUR_IN_SECONDS
-			);
-			wp_send_json_error( array( 'message' => 'Scan failed. Please try again.' ), 500 );
-		} finally {
 			delete_transient( 'erdo_craguard_scan_running' );
+			wp_send_json_error( array( 'message' => 'Scan failed: ' . esc_html( $e->getMessage() ) ), 500 );
 		}
 	}
 
@@ -244,7 +239,7 @@ class Erdo_CRAGuard_Admin_Ajax {
 				)
 			);
 		} catch ( \Throwable $e ) {
-			wp_send_json_error( array( 'message' => 'Generation failed: ' . $e->getMessage() ), 500 );
+			wp_send_json_error( array( 'message' => 'Generation failed: ' . esc_html( $e->getMessage() ) ), 500 );
 		}
 	}
 

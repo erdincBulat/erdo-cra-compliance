@@ -43,7 +43,7 @@ class Erdo_CRAGuard_Scan_Scheduler {
 			return;
 		}
 
-		set_transient( 'erdo_craguard_scan_running', true, 5 * MINUTE_IN_SECONDS );
+		set_transient( 'erdo_craguard_scan_running', time(), 5 * MINUTE_IN_SECONDS );
 
 		try {
 			if ( in_array( 'cra', $frameworks, true ) ) {

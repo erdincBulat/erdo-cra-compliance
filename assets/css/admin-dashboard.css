@@ -467,8 +467,11 @@
 	border-left: 3px solid var(--cg-blue);
 	border-radius: var(--cg-r);
 	padding: 18px 22px;
-	margin: 16px 0;
+	margin: 0 0 16px;
 	box-shadow: var(--cg-sh);
+	position: sticky;
+	top: 32px;
+	z-index: 100;
 }
 
 .erdo-craguard-scan-progress__header {

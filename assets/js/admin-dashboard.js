@@ -1,4 +1,4 @@
-/* global erdoCRAGuard, jQuery */
+/* global erdo_craguard, jQuery */
 (function ($) {
 	'use strict';
 
@@ -15,14 +15,14 @@
 			return;
 		}
 
-		$btn.prop('disabled', true).text(erdoCRAGuard.strings.generating);
+		$btn.prop('disabled', true).text(erdo_craguard.strings.generating);
 
 		$.ajax({
-			url:    erdoCRAGuard.ajaxUrl,
+			url:    erdo_craguard.ajaxUrl,
 			method: 'POST',
 			data:   {
 				action:   'erdo_craguard_generate_doc',
-				nonce:    erdoCRAGuard.nonces.generateDoc,
+				nonce:    erdo_craguard.nonces.generateDoc,
 				doc_type: docType
 			}
 		})
@@ -56,13 +56,13 @@
 			'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Generating…'
 		);
 
-		$.post(erdoCRAGuard.ajaxUrl, {
+		$.post(erdo_craguard.ajaxUrl, {
 			action: 'erdo_craguard_download_pdf',
 			nonce:  $btn.data('nonce')
 		})
 		.done(function (res) {
 			if (res.success && res.data && res.data.token) {
-				var serveUrl = erdoCRAGuard.ajaxUrl +
+				var serveUrl = erdo_craguard.ajaxUrl +
 					'?action=erdo_craguard_serve_pdf' +
 					'&token='    + encodeURIComponent(res.data.token) +
 					'&_wpnonce=' + encodeURIComponent(res.data.serve_nonce);
@@ -159,9 +159,9 @@
 		$btn.prop('disabled', true).text('Testing…');
 		$result.hide().removeClass('is-success is-error');
 
-		$.post(erdoCRAGuard.ajaxUrl, {
+		$.post(erdo_craguard.ajaxUrl, {
 			action: 'erdo_craguard_patchstack_test',
-			nonce:  erdoCRAGuard.nonces.patchstackTest
+			nonce:  erdo_craguard.nonces.patchstackTest
 		})
 		.done(function (res) {
 			var msg = res.data && res.data.message ? res.data.message : '';
@@ -191,7 +191,7 @@
 
 		$btn.prop('disabled', true).text('Saving…');
 
-		$.post(erdoCRAGuard.ajaxUrl, {
+		$.post(erdo_craguard.ajaxUrl, {
 			action:   'erdo_craguard_mark_reported',
 			nonce:    nonce,
 			vuln_key: vulnKey,
