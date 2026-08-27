@@ -360,7 +360,8 @@ class Erdo_CRAGuard_Admin_Ajax {
 				throw new Exception( 'PDF file was not created.' );
 			}
 
-			$token = wp_generate_password( 24, false );
+			// Lowercase so it round-trips unchanged through sanitize_key() in handle_serve_pdf().
+			$token = strtolower( wp_generate_password( 24, false ) );
 			set_transient( 'erdo_craguard_pdf_' . $token, $file_path, 60 );
 
 			wp_send_json_success(

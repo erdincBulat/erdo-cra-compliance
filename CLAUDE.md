@@ -2,13 +2,19 @@
 
 ## Working Directories (CRITICAL — read first)
 
-This OneDrive folder is a **reference/planning copy only**. The live, edited codebase is:
+This OneDrive folder is the **live, edited codebase**:
 
 ```
-C:\Users\erdin\Studio\brainseo-test\wp-content\plugins\erdo-cra-compliance\
+C:\Users\erdin\OneDrive\Masaüstü\Claude\Erdo CRA Compliance\erdo-cra-compliance\
 ```
 
-**All code changes go there, never here.** This OneDrive copy is not kept in sync automatically.
+It is junctioned into the Studio test site's plugins folder for local testing:
+
+```
+C:\Users\erdin\Studio\erdo-test\wp-content\plugins\erdo-cra-compliance  (junction -> OneDrive folder above)
+```
+
+All code changes go in the OneDrive folder; the junction makes them show up live on `erdo-test` without copying files.
 
 The plugin is approved and published on WordPress.org. The SVN working copy (trunk/tags/assets,
 checked out from `https://plugins.svn.wordpress.org/erdo-cra-compliance/`) lives at:
@@ -87,7 +93,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 ## Stack
 
 - PHP 7.4+ (minimum WordPress requirement)
-- WordPress 6.5+ (tested up to 7.0)
+- WordPress 6.5+ (tested up to 7.1)
 - Composer dependency: `setasign/fpdf ^1.8`
 - WordPress Coding Standards (WPCS)
 

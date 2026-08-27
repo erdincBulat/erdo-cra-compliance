@@ -11,4 +11,5 @@ phpcs.xml.dist
 CLAUDE.md
 composer.lock
 .distignore
+.gitignore
 *.map
