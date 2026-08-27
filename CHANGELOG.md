@@ -5,7 +5,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [1.0.1] — 2026-08-27
+
+### Fixed
+- PDF report downloads could fail with a "Security check failed" error: the
+  download token from `wp_generate_password()` could contain uppercase
+  letters, but `handle_serve_pdf()` ran it through `sanitize_key()` (which
+  lowercases) before verifying the nonce, so the two rarely matched. The
+  token is now lowercased at generation time.
 
 ### Added
 - Compliance score trend chart on the dashboard — each scan now records a
@@ -23,6 +30,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Scan orchestration (CRA/GDPR/NIS2 scanner invocation) consolidated into
   `Erdo_CRAGuard_Scan_Runner`, shared by the AJAX handler, wp_cron, and the
   new WP-CLI command instead of being duplicated in each
+- Tested up to WordPress 7.1
 
 ---
 

@@ -4,7 +4,7 @@ Tags: gdpr, compliance, nis2, eu compliance, cyber resilience act
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,13 @@ The plugin captures enqueued script sources on frontend page loads and stores th
 
 == Changelog ==
 
+= 1.0.1 =
+* Fixed: PDF report downloads could fail with a "Security check failed" error due to a case-sensitivity mismatch in the download token.
+* Added: Compliance score trend chart on the dashboard, plotted once at least two scans have run.
+* Added: WP-CLI support — `wp erdo-craguard scan` and `wp erdo-craguard status`.
+* Added: WordPress Abilities API integration (WP 6.9+) exposing compliance status, scan trigger, and SBOM retrieval to AI agents/MCP adapters.
+* Changed: Tested up to WordPress 7.1.
+
 = 1.0.0 =
 * Initial release.
 * CRA plugin scanner with risk scoring (last updated, WP lag, PHP requirements, support health, closed plugin detection).
@@ -138,6 +145,9 @@ The plugin captures enqueued script sources on frontend page loads and stores th
 * Daily and weekly wp_cron scan schedules.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+Fixes a bug that could prevent PDF report downloads. Also adds a compliance score trend chart, WP-CLI support, and Abilities API integration. Recommended update.
 
 = 1.0.0 =
 Initial release. No upgrade steps required.

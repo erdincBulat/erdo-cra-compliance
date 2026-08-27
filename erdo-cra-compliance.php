@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Erdo CRA Compliance
  * Description:       EU Cyber Resilience Act (CRA), GDPR, and NIS2 compliance panel for WordPress. Scans installed plugins for CRA readiness, generates VDP policies, SBOM, security.txt, and PDF compliance reports.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Erdinc Bulat
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin version constant.
-define( 'ERDO_CRAGUARD_VERSION', '1.0.0' );
+define( 'ERDO_CRAGUARD_VERSION', '1.0.1' );
 
 // Plugin root file path.
 define( 'ERDO_CRAGUARD_FILE', __FILE__ );
