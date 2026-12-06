@@ -1,0 +1,269 @@
+<?php
+/**
+ * Background scan queue — runs checks in short steps.
+ *
+ * @package Erdo_CRAGuard
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class Erdo_CRAGuard_Scan_Queue
+ *
+ * A full scan makes one or more HTTP requests per installed component,
+ * which can exceed a host's PHP time limit if done in one request. The
+ * queue keeps one job (option erdo_craguard_scan_job) with the checks
+ * still pending and runs them in steps of at most a few seconds each,
+ * scheduling the next step with WP-Cron until none are left.
+ *
+ * Only one step runs at a time (an atomic add_option() lock), and only
+ * one job exists at a time: starting a scan while one is running returns
+ * the running job instead of starting a second.
+ *
+ * When the job finishes, `erdo_craguard_scan_completed` fires once with
+ * the aggregated result — that is what notifications listen to, so a scan
+ * split into ten steps still sends one email.
+ */
+class Erdo_CRAGuard_Scan_Queue {
+
+	const JOB_OPTION  = 'erdo_craguard_scan_job';
+	const LOCK_OPTION = 'erdo_craguard_scan_lock';
+	const STEP_HOOK   = 'erdo_craguard_scan_step';
+
+	/**
+	 * A running job not updated for this long is considered dead.
+	 */
+	const STALE_AFTER = 15 * MINUTE_IN_SECONDS;
+
+	/**
+	 * A step lock older than this is considered abandoned (crashed request).
+	 */
+	const LOCK_TTL = 5 * MINUTE_IN_SECONDS;
+
+	/**
+	 * Start a background scan (or return the one already running).
+	 *
+	 * @param string $trigger What started it: manual, cron, cli, ability.
+	 * @return array The job.
+	 */
+	public static function start( $trigger = 'manual' ) {
+		$job = self::get_job();
+		if ( $job && 'running' === $job['status'] && ! self::is_stale( $job ) ) {
+			return $job;
+		}
+
+		$job = self::new_job( $trigger );
+		update_option( self::JOB_OPTION, $job, false );
+
+		self::schedule_step();
+
+		return $job;
+	}
+
+	/**
+	 * Run a whole scan synchronously in this request (WP-CLI, tests).
+	 *
+	 * @param string $trigger What started it.
+	 * @return array The finished job.
+	 */
+	public static function run_now( $trigger = 'cli' ) {
+		$job = self::new_job( $trigger );
+		update_option( self::JOB_OPTION, $job, false );
+
+		$guard = 0;
+		do {
+			$job = self::step( 0 );
+			++$guard;
+		} while ( $job && 'running' === $job['status'] && $guard < 1000 );
+
+		wp_clear_scheduled_hook( self::STEP_HOOK );
+
+		return self::get_job();
+	}
+
+	/**
+	 * Run pending checks until the time budget is spent. Hooked to the
+	 * erdo_craguard_scan_step cron event; safe to call concurrently.
+	 *
+	 * @param int|null $budget Seconds to spend; null = derived from max_execution_time, 0 = run one check.
+	 * @return array|null The job after this step, or null if there is none / the lock is taken.
+	 */
+	public static function step( $budget = null ) {
+		$job = self::get_job();
+		if ( ! $job || 'running' !== $job['status'] ) {
+			return $job;
+		}
+
+		if ( ! self::acquire_lock() ) {
+			return null;
+		}
+
+		try {
+			$budget = null === $budget ? self::time_budget() : (int) $budget;
+			$start  = microtime( true );
+			$engine = new Erdo_CRAGuard_Scan_Engine();
+
+			while ( ! empty( $job['pending'] ) ) {
+				$check_id = array_shift( $job['pending'] );
+				$summary  = $engine->run( array( $check_id ) );
+
+				$job['checks']       = array_merge( $job['checks'], $summary['checks'] );
+				$job['new_findings'] = array_values( array_unique( array_merge( $job['new_findings'], $summary['new_findings'] ) ) );
+				$job['done'][]       = $check_id;
+				$job['updated_at']   = time();
+				update_option( self::JOB_OPTION, $job, false );
+
+				if ( ( microtime( true ) - $start ) >= $budget ) {
+					break;
+				}
+			}
+
+			if ( empty( $job['pending'] ) ) {
+				$job['status']      = 'completed';
+				$job['finished_at'] = time();
+				update_option( self::JOB_OPTION, $job, false );
+
+				/**
+				 * Fires once when a queued scan has run every check.
+				 *
+				 * @param array $summary { job_id, trigger, checks, new_findings }.
+				 */
+				do_action(
+					'erdo_craguard_scan_completed',
+					array(
+						'job_id'       => $job['id'],
+						'trigger'      => $job['trigger'],
+						'checks'       => $job['checks'],
+						'new_findings' => $job['new_findings'],
+					)
+				);
+			} else {
+				self::schedule_step();
+			}
+		} finally {
+			self::release_lock();
+		}
+
+		return $job;
+	}
+
+	/**
+	 * Current job, or null.
+	 *
+	 * @return array|null
+	 */
+	public static function get_job() {
+		$job = get_option( self::JOB_OPTION );
+		return is_array( $job ) && isset( $job['id'] ) ? $job : null;
+	}
+
+	/**
+	 * Progress of the current job for display / polling.
+	 *
+	 * @return array { status: idle|running|completed|stale, done: int, total: int, percent: int }
+	 */
+	public static function get_progress() {
+		$job = self::get_job();
+		if ( ! $job ) {
+			return array(
+				'status'  => 'idle',
+				'done'    => 0,
+				'total'   => 0,
+				'percent' => 0,
+			);
+		}
+
+		$total  = count( $job['done'] ) + count( $job['pending'] );
+		$status = 'running' === $job['status'] && self::is_stale( $job ) ? 'stale' : $job['status'];
+
+		return array(
+			'status'  => $status,
+			'done'    => count( $job['done'] ),
+			'total'   => $total,
+			'percent' => $total ? (int) floor( 100 * count( $job['done'] ) / $total ) : 100,
+		);
+	}
+
+	/**
+	 * Fresh job covering every registered check.
+	 *
+	 * @param string $trigger Trigger.
+	 * @return array
+	 */
+	private static function new_job( $trigger ) {
+		return array(
+			'id'           => wp_generate_uuid4(),
+			'status'       => 'running',
+			'trigger'      => sanitize_key( $trigger ),
+			'pending'      => array_keys( Erdo_CRAGuard_Check_Registry::get_checks() ),
+			'done'         => array(),
+			'checks'       => array(),
+			'new_findings' => array(),
+			'started_at'   => time(),
+			'updated_at'   => time(),
+			'finished_at'  => null,
+		);
+	}
+
+	/**
+	 * Queue the next step and nudge WP-Cron.
+	 */
+	private static function schedule_step() {
+		if ( ! wp_next_scheduled( self::STEP_HOOK ) ) {
+			wp_schedule_single_event( time(), self::STEP_HOOK );
+		}
+		if ( ! wp_doing_cron() && function_exists( 'spawn_cron' ) ) {
+			spawn_cron();
+		}
+	}
+
+	/**
+	 * Whether a running job has stopped making progress.
+	 *
+	 * @param array $job Job.
+	 * @return bool
+	 */
+	private static function is_stale( array $job ) {
+		return ( time() - (int) $job['updated_at'] ) > self::STALE_AFTER;
+	}
+
+	/**
+	 * Seconds a step may spend: well under the PHP time limit.
+	 *
+	 * @return int
+	 */
+	private static function time_budget() {
+		$limit = (int) ini_get( 'max_execution_time' );
+		$limit = $limit > 0 ? $limit : 60;
+		return (int) max( 5, min( 20, $limit - 10 ) );
+	}
+
+	/**
+	 * Take the step lock. add_option() is an atomic INSERT, so only one
+	 * request can create it; an old lock from a crashed request is replaced.
+	 *
+	 * @return bool
+	 */
+	private static function acquire_lock() {
+		if ( add_option( self::LOCK_OPTION, time(), '', false ) ) {
+			return true;
+		}
+
+		$since = (int) get_option( self::LOCK_OPTION );
+		if ( $since && ( time() - $since ) > self::LOCK_TTL ) {
+			delete_option( self::LOCK_OPTION );
+			return add_option( self::LOCK_OPTION, time(), '', false );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Release the step lock.
+	 */
+	private static function release_lock() {
+		delete_option( self::LOCK_OPTION );
+	}
+}

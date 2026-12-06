@@ -1,0 +1,108 @@
+<?php
+/**
+ * Base class for vulnerability databases.
+ *
+ * @package Erdo_CRAGuard
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class Erdo_CRAGuard_Vuln_Source
+ *
+ * A source answers "which known vulnerabilities affect this plugin or
+ * theme at this version?" and returns them in one normalised shape:
+ *
+ *   id           string   stable id within the source
+ *   title        string   plain text (not HTML-encoded)
+ *   summary      string   short description, may be ''
+ *   fixed_in     string   first fixed version, '' if none/unknown
+ *   url          string   advisory URL
+ *   cvss         float|null
+ *   cve          string[] CVE ids
+ *   is_exploited bool     known exploitation in the wild (KEV / "active")
+ *   source       string   source id
+ *
+ * lookup() status: ok | error (this component failed, others may work)
+ * | fatal (the whole source is unusable right now: bad key, rate limit).
+ */
+abstract class Erdo_CRAGuard_Vuln_Source {
+
+	/**
+	 * Machine id, e.g. 'wpvulnerability'.
+	 *
+	 * @return string
+	 */
+	abstract public function get_id();
+
+	/**
+	 * Display name.
+	 *
+	 * @return string
+	 */
+	abstract public function get_label();
+
+	/**
+	 * Whether the source is configured and enabled.
+	 *
+	 * @return bool
+	 */
+	abstract public function is_available();
+
+	/**
+	 * Vulnerabilities affecting one component.
+	 *
+	 * @param string $type    'plugin' or 'theme'.
+	 * @param string $slug    Slug.
+	 * @param string $version Installed version.
+	 * @return array { status: ok|error|fatal, vulns: array[], message: string }
+	 */
+	abstract public function lookup( $type, $slug, $version );
+
+	/**
+	 * Build a lookup result.
+	 *
+	 * @param string $status  Status.
+	 * @param array  $vulns   Normalised vulnerabilities.
+	 * @param string $message Message.
+	 * @return array
+	 */
+	protected static function result( $status, array $vulns = array(), $message = '' ) {
+		return array(
+			'status'  => $status,
+			'vulns'   => $vulns,
+			'message' => (string) $message,
+		);
+	}
+
+	/**
+	 * Sources in priority order. Patchstack comes first when the user has
+	 * configured a key for it; WPVulnerability is the keyless default.
+	 *
+	 * @return Erdo_CRAGuard_Vuln_Source[] Available sources only.
+	 */
+	public static function available_sources() {
+		$sources = array(
+			new Erdo_CRAGuard_Vuln_Source_Patchstack(),
+			new Erdo_CRAGuard_Vuln_Source_Wpvulnerability(),
+		);
+
+		/**
+		 * Filter the vulnerability sources, in priority order.
+		 *
+		 * @param Erdo_CRAGuard_Vuln_Source[] $sources Sources.
+		 */
+		$sources = (array) apply_filters( 'erdo_craguard_vuln_sources', $sources );
+
+		return array_values(
+			array_filter(
+				$sources,
+				function ( $source ) {
+					return $source instanceof Erdo_CRAGuard_Vuln_Source && $source->is_available();
+				}
+			)
+		);
+	}
+}

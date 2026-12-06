@@ -38,6 +38,17 @@ class Erdo_CRAGuard_Admin_Settings {
 		$this->register_general_section();
 		$this->register_api_section();
 		$this->register_notifications_section();
+
+		/**
+		 * Fires after the built-in settings sections are registered, so
+		 * extensions can add sections and fields to the settings page.
+		 * Store values under the same option array and keep them through
+		 * the erdo_craguard_sanitize_settings filter.
+		 *
+		 * @param string $page_slug  Settings page slug for add_settings_section().
+		 * @param string $option_key Option array name for field inputs.
+		 */
+		do_action( 'erdo_craguard_settings_sections', self::PAGE_SLUG, self::OPTION_KEY );
 	}
 
 	// ── Sections ─────────────────────────────────────────────────────────────
@@ -82,6 +93,15 @@ class Erdo_CRAGuard_Admin_Settings {
 				echo '<p>Connect third-party services to enhance compliance scanning.</p>';
 			},
 			self::PAGE_SLUG
+		);
+
+		add_settings_field(
+			'use_wpvulnerability',
+			__( 'Vulnerability database', 'erdo-cra-compliance' ),
+			array( $this, 'field_use_wpvulnerability' ),
+			self::PAGE_SLUG,
+			'erdo_craguard_api',
+			array( 'label_for' => 'erdo_craguard_use_wpvulnerability' )
 		);
 
 		add_settings_field(
@@ -171,18 +191,39 @@ class Erdo_CRAGuard_Admin_Settings {
 	}
 
 	/**
+	 * Render the WPVulnerability opt-out checkbox.
+	 */
+	public function field_use_wpvulnerability() {
+		$value = $this->get_option( 'use_wpvulnerability', true );
+		printf(
+			'<input type="checkbox" id="erdo_craguard_use_wpvulnerability" name="%s[use_wpvulnerability]" value="1"%s> ',
+			esc_attr( self::OPTION_KEY ),
+			checked( (bool) $value, true, false )
+		);
+		echo '<label for="erdo_craguard_use_wpvulnerability">' . esc_html__( 'Check plugins and themes against the free WPVulnerability database', 'erdo-cra-compliance' ) . '</label>';
+		echo '<p class="description">' . esc_html__( 'Only plugin and theme slugs are sent to wpvulnerability.net — no site address or personal data. Results are cached for 12 hours. If a Patchstack key is set, Patchstack is used first.', 'erdo-cra-compliance' ) . '</p>';
+	}
+
+	/**
 	 * Render the masked Patchstack API key field and its test-connection button.
 	 */
 	public function field_patchstack_key() {
-		$value = $this->get_option( 'patchstack_key', '' );
-		// Decrypt for display (show masked if set).
-		$display = $value ? str_repeat( '•', 20 ) : '';
-		printf(
-			'<input type="password" id="erdo_craguard_patchstack_key" name="%s[patchstack_key]" value="%s" class="regular-text" autocomplete="new-password">',
-			esc_attr( self::OPTION_KEY ),
-			esc_attr( $display )
-		);
-		echo '<p class="description">Your Patchstack Threat Intelligence API key. <a href="https://patchstack.com" target="_blank" rel="noopener">Get a key →</a></p>';
+		if ( Erdo_CRAGuard_Secrets::is_constant( 'patchstack_key' ) ) {
+			echo '<p class="description">' . esc_html__( 'Set in wp-config.php (ERDO_CRAGUARD_PATCHSTACK_KEY).', 'erdo-cra-compliance' ) . '</p>';
+		} else {
+			$stored = $this->get_option( 'patchstack_key', '' );
+			// Never echo the key; show a placeholder when one is stored and still decryptable.
+			$display = Erdo_CRAGuard_Secrets::has( 'patchstack_key' ) ? str_repeat( '•', 20 ) : '';
+			printf(
+				'<input type="password" id="erdo_craguard_patchstack_key" name="%s[patchstack_key]" value="%s" class="regular-text" autocomplete="new-password">',
+				esc_attr( self::OPTION_KEY ),
+				esc_attr( $display )
+			);
+			echo '<p class="description">' . esc_html__( 'Your Patchstack Threat Intelligence API key, stored encrypted. Clear the field and save to remove it.', 'erdo-cra-compliance' ) . ' <a href="https://patchstack.com/for-hosts/" target="_blank" rel="noopener">' . esc_html__( 'Get a key →', 'erdo-cra-compliance' ) . '</a></p>';
+			if ( '' !== $stored && '' === $display ) {
+				echo '<p class="description" style="color:#b32d2e;">' . esc_html__( 'The stored key can no longer be decrypted (the site\'s security salts have changed). Please enter it again.', 'erdo-cra-compliance' ) . '</p>';
+			}
+		}
 
 		// Test connection button.
 		echo '<button type="button" class="button erdo-craguard-test-patchstack" style="margin-top:8px;">Test Connection</button>';
@@ -238,13 +279,15 @@ class Erdo_CRAGuard_Admin_Settings {
 			);
 		}
 
-		// Only overwrite the stored key if the user typed a new one (not the masked placeholder).
-		$raw_key = isset( $input['patchstack_key'] ) ? trim( $input['patchstack_key'] ) : '';
-		if ( $raw_key && strpos( $raw_key, '•' ) === false ) {
-			$output['patchstack_key'] = base64_encode( sanitize_text_field( $raw_key ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		} else {
-			// Keep existing value.
+		// Masked placeholder = unchanged; empty = remove; an already-encrypted value
+		// (internal update_option call) is kept as is; anything else is a new key.
+		$raw_key = isset( $input['patchstack_key'] ) ? trim( (string) $input['patchstack_key'] ) : '';
+		if ( false !== strpos( $raw_key, '•' ) ) {
 			$output['patchstack_key'] = $this->get_option( 'patchstack_key', '' );
+		} elseif ( 0 === strpos( $raw_key, Erdo_CRAGuard_Secrets::PREFIX ) ) {
+			$output['patchstack_key'] = $raw_key;
+		} else {
+			$output['patchstack_key'] = Erdo_CRAGuard_Secrets::encrypt( sanitize_text_field( $raw_key ) );
 		}
 
 		if ( ! empty( $input['notify_email'] ) ) {
@@ -253,10 +296,21 @@ class Erdo_CRAGuard_Admin_Settings {
 
 		$output['notify_on_high'] = ! empty( $input['notify_on_high'] );
 
+		$output['use_wpvulnerability'] = ! empty( $input['use_wpvulnerability'] );
+
 		// Reschedule cron if frequency changed.
 		$this->maybe_reschedule_cron( $output['scan_frequency'] );
 
-		return $output;
+		/**
+		 * Filter sanitized settings before they are saved. Extensions that
+		 * add settings fields copy their (sanitized) keys from $input here;
+		 * without it, unknown keys are dropped.
+		 *
+		 * @param array $output   Sanitized settings.
+		 * @param array $input    Raw submitted settings.
+		 * @param array $previous Settings before this save.
+		 */
+		return (array) apply_filters( 'erdo_craguard_sanitize_settings', $output, (array) $input, (array) get_option( self::OPTION_KEY, array() ) );
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
@@ -280,11 +334,12 @@ class Erdo_CRAGuard_Admin_Settings {
 	 */
 	private function get_defaults() {
 		return array(
-			'scan_frequency'    => 'daily',
-			'active_frameworks' => array( 'cra', 'gdpr', 'nis2' ),
-			'patchstack_key'    => '',
-			'notify_email'      => get_option( 'admin_email' ),
-			'notify_on_high'    => true,
+			'scan_frequency'      => 'daily',
+			'active_frameworks'   => array( 'cra', 'gdpr', 'nis2' ),
+			'patchstack_key'      => '',
+			'notify_email'        => get_option( 'admin_email' ),
+			'notify_on_high'      => true,
+			'use_wpvulnerability' => true,
 		);
 	}
 

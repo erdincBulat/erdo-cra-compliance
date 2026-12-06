@@ -18,49 +18,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Erdo_CRAGuard_Activator {
 
 	/**
-	 * Current DB schema version.
-	 */
-	const DB_VERSION = '1.0';
-
-	/**
 	 * Run all activation routines.
 	 */
 	public static function activate() {
-		self::create_tables();
+		require_once ERDO_CRAGUARD_PATH . 'includes/class-schema.php';
+		Erdo_CRAGuard_Schema::install();
 		self::set_default_options();
 		self::schedule_cron_events();
 
-		// Store schema version for future migration checks.
-		update_option( 'erdo_craguard_db_version', self::DB_VERSION );
-
 		// Flush rewrite rules so REST routes register cleanly.
 		flush_rewrite_rules();
-	}
-
-	/**
-	 * Create custom database tables using dbDelta().
-	 */
-	private static function create_tables() {
-		global $wpdb;
-
-		$table_name      = $wpdb->prefix . 'erdo_craguard_scan_results';
-		$charset_collate = $wpdb->get_charset_collate();
-
-		$sql = "CREATE TABLE {$table_name} (
-			id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-			scan_type   VARCHAR(20)  NOT NULL,
-			plugin_slug VARCHAR(200) NOT NULL,
-			risk_level  VARCHAR(10)  NOT NULL DEFAULT 'unknown',
-			findings    LONGTEXT,
-			scanned_at  DATETIME     NOT NULL,
-			PRIMARY KEY  (id),
-			KEY scan_type (scan_type),
-			KEY plugin_slug (plugin_slug(100)),
-			KEY scanned_at (scanned_at)
-		) {$charset_collate};";
-
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
 	}
 
 	/**
@@ -68,11 +35,12 @@ class Erdo_CRAGuard_Activator {
 	 */
 	private static function set_default_options() {
 		$defaults = array(
-			'scan_frequency'    => 'daily',
-			'active_frameworks' => array( 'cra', 'gdpr', 'nis2' ),
-			'patchstack_key'    => '',
-			'notify_email'      => get_option( 'admin_email' ),
-			'notify_on_high'    => true,
+			'scan_frequency'      => 'daily',
+			'active_frameworks'   => array( 'cra', 'gdpr', 'nis2' ),
+			'patchstack_key'      => '',
+			'notify_email'        => get_option( 'admin_email' ),
+			'notify_on_high'      => true,
+			'use_wpvulnerability' => true,
 		);
 
 		// add_option is a no-op if the option already exists — safe on re-activation.

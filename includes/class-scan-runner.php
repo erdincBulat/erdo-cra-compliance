@@ -21,10 +21,12 @@ class Erdo_CRAGuard_Scan_Runner {
 	/**
 	 * Run the given scanners and record a score history snapshot.
 	 *
-	 * @param array $frameworks Subset of 'cra', 'gdpr', 'nis2' to scan.
-	 * @return array Merged scan result entries from the scanners that ran.
+	 * @param array  $frameworks Subset of 'cra', 'gdpr', 'nis2' to scan (v1 scanners).
+	 * @param string $trigger    What started the scan (manual, cron, cli, ability).
+	 * @param bool   $background Run the v2 checks in the background queue (true) or right now.
+	 * @return array Merged scan result entries from the v1 scanners that ran.
 	 */
-	public static function run( array $frameworks ) {
+	public static function run( array $frameworks, $trigger = 'manual', $background = true ) {
 		$all_results = array();
 
 		if ( in_array( 'cra', $frameworks, true ) ) {
@@ -40,6 +42,14 @@ class Erdo_CRAGuard_Scan_Runner {
 		if ( in_array( 'nis2', $frameworks, true ) ) {
 			$nis2_scanner = new Erdo_CRAGuard_Nis2_Scanner();
 			$all_results  = array_merge( $all_results, $nis2_scanner->scan() );
+		}
+
+		// v2 check engine. Runs alongside the v1 scanners above until the v2
+		// admin screens replace the v1 ones, which still read scan_results.
+		if ( $background ) {
+			Erdo_CRAGuard_Scan_Queue::start( $trigger );
+		} else {
+			Erdo_CRAGuard_Scan_Queue::run_now( $trigger );
 		}
 
 		Erdo_CRAGuard_Score_History::record();

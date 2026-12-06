@@ -183,7 +183,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->text_color( array( 148, 163, 184 ) );
 		$this->pdf->SetFont( 'Helvetica', '', 8 );
 		$this->pdf->SetXY( self::PAGE_W - self::MARGIN - 70, 52 );
-		$this->pdf->Cell( 70, 5, 'CRA Deadline: September 11, 2026', 0, 0, 'R' );
+		$this->pdf->Cell( 70, 5, 'CRA full application: ' . self::milestone_date( 'cra_full_application' ), 0, 0, 'R' );
 
 		// Site details block.
 		$this->text_color( self::C_DARK );
@@ -517,7 +517,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'HIGH',
 			'color'    => self::C_AMBER,
-			'text'     => 'Publish your Vulnerability Disclosure Policy before September 11, 2026 (CRA Article 14). Generate one in Erdo CRA Compliance > Developer Tools.',
+			'text'     => 'If you distribute software (plugins, themes, apps): publish a coordinated vulnerability disclosure policy and a security contact (CRA Annex I Part II, required from ' . self::milestone_date( 'cra_full_application' ) . '), and be ready to report actively exploited vulnerabilities within 24 hours (CRA Article 14, in force since ' . self::milestone_date( 'cra_reporting' ) . '). Generate a policy in Erdo CRA Compliance > Developer Tools.',
 		);
 
 		$items[] = array(
@@ -529,7 +529,7 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$items[] = array(
 			'priority' => 'MEDIUM',
 			'color'    => self::C_AMBER,
-			'text'     => 'Review the EU Declaration of Conformity template for products in scope of CRA Annex I/II. CE marking deadline: December 11, 2027.',
+			'text'     => 'Review the EU Declaration of Conformity template for products in scope of the CRA. CE marking is required for products placed on the market from ' . self::milestone_date( 'cra_full_application' ) . '.',
 		);
 
 		$items[] = array(
@@ -563,9 +563,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->text_color( self::C_DARK );
 		$this->pdf->SetFont( 'Helvetica', '', 8 );
 		$this->pdf->SetX( self::MARGIN + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 4, 'September 11, 2026  —  VDP obligation begins (CRA Article 14)', 0, 1 );
+		$this->pdf->Cell( self::CONTENT_W - 8, 4, $this->enc( self::milestone_date( 'cra_reporting' ) . '  —  Manufacturers report exploited vulnerabilities and incidents (CRA Art. 14)' ), 0, 1 );
 		$this->pdf->SetX( self::MARGIN + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 4, 'December 11, 2027   —  Full CRA compliance + CE marking required', 0, 1 );
+		$this->pdf->Cell( self::CONTENT_W - 8, 4, $this->enc( self::milestone_date( 'cra_full_application' ) . '  —  Full CRA application: essential requirements, CE marking (Art. 71)' ), 0, 1 );
 
 		// Legal disclaimer.
 		$this->pdf->Ln( 5 );
@@ -927,5 +927,16 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->pdf->SetFillColor( 255, 255, 255 );
 		$this->pdf->SetTextColor( 30, 41, 59 );
 		$this->pdf->SetDrawColor( 203, 213, 225 );
+	}
+
+	/**
+	 * English display date of a verified regulatory milestone.
+	 *
+	 * @param string $id Milestone id from Erdo_CRAGuard_Regulatory_Calendar.
+	 * @return string
+	 */
+	private static function milestone_date( $id ) {
+		$milestone = Erdo_CRAGuard_Regulatory_Calendar::get( $id );
+		return $milestone ? gmdate( 'F j, Y', Erdo_CRAGuard_Regulatory_Calendar::timestamp( $milestone ) ) : '';
 	}
 }

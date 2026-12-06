@@ -96,14 +96,25 @@ class Erdo_CRAGuard_Admin_Menu {
 			array( $this, 'render_settings' )
 		);
 
-		// Expose page hooks so admin assets can target them.
+		/**
+		 * Fires after the plugin's admin pages are registered, so extensions
+		 * can add their own submenu pages under self::MENU_SLUG. Add the page
+		 * hook to the erdo_craguard_admin_page_hooks filter to get the
+		 * plugin's admin assets on it.
+		 *
+		 * @param string $parent_slug Parent menu slug.
+		 */
+		do_action( 'erdo_craguard_admin_menu', self::MENU_SLUG );
+
+		// Expose page hooks so admin assets can target them. Merges with
+		// hooks extensions add, instead of replacing them.
 		$hooks = array_filter(
 			array( $dashboard_hook, $scan_hook, $checklist_hook, $reports_hook, $dev_hook, $settings_hook )
 		);
 		add_filter(
 			'erdo_craguard_admin_page_hooks',
-			function () use ( $hooks ) {
-				return $hooks;
+			function ( $existing ) use ( $hooks ) {
+				return array_values( array_unique( array_merge( (array) $existing, $hooks ) ) );
 			}
 		);
 	}

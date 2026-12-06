@@ -49,7 +49,7 @@ class Erdo_CRAGuard_CLI_Command {
 
 		WP_CLI::log( 'Scanning: ' . implode( ', ', $frameworks ) . '…' );
 
-		$results = Erdo_CRAGuard_Scan_Runner::run( $frameworks );
+		$results = Erdo_CRAGuard_Scan_Runner::run( $frameworks, 'cli', false );
 
 		$counts = array(
 			'high'    => 0,
@@ -118,5 +118,217 @@ class Erdo_CRAGuard_CLI_Command {
 		}
 
 		WP_CLI\Utils\format_items( 'table', $rows_out, array( 'framework', 'high', 'medium', 'low', 'unknown' ) );
+	}
+
+	/**
+	 * Run the v2 compliance checks and show each check's outcome.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--checks=<ids>]
+	 * : Comma-separated check ids to run (default: all).
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 *   - csv
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard check
+	 *     wp erdo-craguard check --checks=security.https,gdpr.privacy_policy
+	 *
+	 * @param array $args       Positional arguments (unused).
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function check( $args, $assoc_args ) {
+		$ids = null;
+		if ( ! empty( $assoc_args['checks'] ) ) {
+			$ids     = array_filter( array_map( 'trim', explode( ',', $assoc_args['checks'] ) ) );
+			$unknown = array_diff( $ids, array_keys( Erdo_CRAGuard_Check_Registry::get_checks() ) );
+			if ( ! empty( $unknown ) ) {
+				WP_CLI::error( 'Unknown check id(s): ' . implode( ', ', $unknown ) );
+			}
+		}
+
+		if ( null === $ids ) {
+			// Full scan through the queue, so completion hooks (notifications) fire once.
+			$job     = Erdo_CRAGuard_Scan_Queue::run_now( 'cli' );
+			$summary = array(
+				'checks'       => $job['checks'],
+				'new_findings' => $job['new_findings'],
+			);
+			if ( 'completed' !== $job['status'] ) {
+				WP_CLI::warning( 'Another scan step was running; the scan will finish in the background.' );
+			}
+		} else {
+			$engine  = new Erdo_CRAGuard_Scan_Engine();
+			$summary = $engine->run( $ids );
+		}
+
+		$rows = array();
+		foreach ( $summary['checks'] as $id => $outcome ) {
+			$rows[] = array(
+				'check'  => $id,
+				'status' => $outcome['status'],
+				'note'   => $outcome['note'],
+			);
+		}
+
+		WP_CLI\Utils\format_items( $assoc_args['format'] ?? 'table', $rows, array( 'check', 'status', 'note' ) );
+
+		if ( ! empty( $summary['new_findings'] ) ) {
+			WP_CLI::log( sprintf( '%d new finding(s) opened.', count( $summary['new_findings'] ) ) );
+		}
+	}
+
+	/**
+	 * List stored findings.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--status=<statuses>]
+	 * : Comma-separated statuses: open, resolved, dismissed.
+	 * ---
+	 * default: open
+	 * ---
+	 *
+	 * [--framework=<framework>]
+	 * : Only findings of this framework.
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 *   - csv
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard findings
+	 *     wp erdo-craguard findings --status=open,dismissed --framework=gdpr
+	 *
+	 * @param array $args       Positional arguments (unused).
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function findings( $args, $assoc_args ) {
+		$query = array( 'status' => array_map( 'trim', explode( ',', $assoc_args['status'] ?? 'open' ) ) );
+		if ( ! empty( $assoc_args['framework'] ) ) {
+			$query['framework'] = $assoc_args['framework'];
+		}
+
+		$store  = new Erdo_CRAGuard_Findings_Store();
+		$format = $assoc_args['format'] ?? 'table';
+		$fields = 'json' === $format
+			? array( 'id', 'check_id', 'framework', 'subject', 'severity', 'status', 'title', 'details', 'evidence', 'first_seen', 'last_seen', 'resolved_at', 'dismissed_reason' )
+			: array( 'id', 'severity', 'status', 'check_id', 'subject', 'title' );
+
+		WP_CLI\Utils\format_items( $format, $store->query( $query ), $fields );
+	}
+
+	/**
+	 * Dismiss a finding, or reopen a dismissed one.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Finding id.
+	 *
+	 * [--reason=<reason>]
+	 * : Why it is dismissed.
+	 *
+	 * [--reopen]
+	 * : Reopen instead of dismissing.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard dismiss 12 --reason="Host runs daily off-site backups"
+	 *     wp erdo-craguard dismiss 12 --reopen
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function dismiss( $args, $assoc_args ) {
+		$store  = new Erdo_CRAGuard_Findings_Store();
+		$reopen = ! empty( $assoc_args['reopen'] );
+		$ok     = $store->set_status(
+			absint( $args[0] ),
+			$reopen ? Erdo_CRAGuard_Findings_Store::STATUS_OPEN : Erdo_CRAGuard_Findings_Store::STATUS_DISMISSED,
+			$assoc_args['reason'] ?? ''
+		);
+
+		if ( ! $ok ) {
+			WP_CLI::error( 'Finding not found or already in that state.' );
+		}
+		WP_CLI::success( $reopen ? 'Finding reopened.' : 'Finding dismissed.' );
+	}
+
+	/**
+	 * Show the v2 readiness score per framework, with every deduction.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard score
+	 *
+	 * @param array $args       Positional arguments (unused).
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function score( $args, $assoc_args ) {
+		$score = Erdo_CRAGuard_Scorer::calculate();
+
+		if ( 'json' === ( $assoc_args['format'] ?? 'table' ) ) {
+			WP_CLI::line( wp_json_encode( $score, JSON_PRETTY_PRINT ) );
+			return;
+		}
+
+		WP_CLI::log( 'Overall: ' . ( null === $score['overall'] ? 'n/a (run `wp erdo-craguard check`)' : $score['overall'] . '/100' ) );
+
+		$rows       = array();
+		$deductions = array();
+		foreach ( $score['frameworks'] as $fw_id => $fw ) {
+			$rows[] = array(
+				'framework'   => $fw_id,
+				'score'       => null === $fw['score'] ? 'n/a' : $fw['score'] . ( $fw['partial'] ? ' (partial)' : '' ),
+				'checks'      => $fw['checks_total'],
+				'passed'      => $fw['passed'],
+				'failed'      => $fw['failed'],
+				'not_checked' => $fw['not_checked'],
+				'not_run'     => $fw['not_run'],
+			);
+			foreach ( $fw['deductions'] as $d ) {
+				$deductions[] = array(
+					'framework' => $fw_id,
+					'points'    => '-' . $d['points'],
+					'severity'  => $d['severity'],
+					'finding'   => $d['title'],
+				);
+			}
+		}
+
+		WP_CLI\Utils\format_items( 'table', $rows, array( 'framework', 'score', 'checks', 'passed', 'failed', 'not_checked', 'not_run' ) );
+
+		if ( ! empty( $deductions ) ) {
+			WP_CLI::log( 'Deductions:' );
+			WP_CLI\Utils\format_items( 'table', $deductions, array( 'framework', 'points', 'severity', 'finding' ) );
+		}
 	}
 }

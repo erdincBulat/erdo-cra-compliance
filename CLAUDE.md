@@ -80,8 +80,11 @@ review, fewer-permission-prompts
 
 ## Language
 
-The plugin is **100% English**. All user-facing strings, admin labels, error messages,
-PDF reports, and generated documents must be in English. No i18n wrapping required.
+Source strings are English, and **all new user-facing strings must be wrapped for i18n**
+(`__()`, `esc_html__()`, `_n()` …) with the `erdo-cra-compliance` text domain and a
+`/* translators: */` comment before any string with placeholders. This replaces the old
+"100% English, no i18n" rule (v2 decision, 2026-10-25: the EU market needs translations via
+translate.wordpress.org). v1 code is wrapped as it gets rewritten.
 
 ## Conversation Language
 
@@ -115,7 +118,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 
 - **Bootstrap** (`erdo-cra-compliance.php`): defines constants, registers a PSR-4-ish autoloader
   (`erdo_craguard_autoload`) that maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php`, searched in
-  order across `includes/`, `admin/`, `modules/scanner/`, `modules/patchstack/`, `modules/reports/`,
+  order across `includes/`, `admin/`, `modules/checks/`, `modules/scanner/`, `modules/patchstack/`, `modules/reports/`,
   `modules/ai/`, `cron/`, `rest-api/`. Activation/deactivation hooks are registered at top-level
   (not inside other hooks), then everything else boots on `plugins_loaded` via
   `Erdo_CRAGuard_Plugin::run()` in `includes/class-erdo-craguard.php`.
@@ -130,6 +133,37 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   generators), `ai/` (optional, WP 7.0 AI Client). Long-running scans use a timestamp-based
   transient lock (`erdo_craguard_scan_running`) so a stale lock from a crashed/timed-out request
   can be detected and overridden rather than wedging all future scans.
+- **v2 check engine** (`includes/`, `modules/checks/`) — replaces the v1 scanners stage by stage
+  (plan: `../plan-v2.md`). One check = one `Erdo_CRAGuard_Check` subclass in `modules/checks/`
+  (`get_id()` = `"{framework}.{name}"`, never renamed once released). `Erdo_CRAGuard_Check_Registry`
+  lists them (extensions add more via the `erdo_craguard_check_classes` filter);
+  `Erdo_CRAGuard_Scan_Engine` runs them and `Erdo_CRAGuard_Findings_Store` reconciles results into
+  `{prefix}erdo_craguard_findings` (open / resolved / dismissed, keyed by check_id + subject).
+  A check that can't verify something returns `Check_Result::not_checked()` — never a pass.
+  `Erdo_CRAGuard_Scorer` gives a per-framework score with every deduction listed.
+  `Erdo_CRAGuard_Scan_Runner` runs both the v1 scanners (still read by the v1 admin screens) and
+  the engine until the v2 UI lands. WP-CLI: `wp erdo-craguard check|findings|dismiss|score`.
+- **Scan queue** (`Erdo_CRAGuard_Scan_Queue`): full scans run as one job in short WP-Cron steps
+  (`erdo_craguard_scan_step`, atomic `add_option` lock). `erdo_craguard_scan_completed` fires once
+  per finished scan — `Erdo_CRAGuard_Notifier` emails new critical/high findings from it. WP-CLI
+  uses `Scan_Queue::run_now()`.
+- **Secrets** (`Erdo_CRAGuard_Secrets`): API keys are sodium-secretbox encrypted with a key derived
+  from the WP salts (`erdo1:` prefix); a wp-config constant (e.g. `ERDO_CRAGUARD_PATCHSTACK_KEY`)
+  overrides. Never store or echo a key in plain text.
+- **Regulatory dates** live only in `Erdo_CRAGuard_Regulatory_Calendar`, each verified against
+  EUR-Lex with the article noted. Never hard-code a regulatory date or deadline in a template.
+- **Patchstack**: `PSKey` header, `GET /product/{plugin|theme|wordpress}/{slug}/{version}` (spec:
+  docs.patchstack.com/schemas/threat-intel-standard.yaml). A bogus key gets 403, not 401.
+- **Extension hooks** are listed in `includes/class-extensions.php`; add new ones there too.
+- **Vulnerability sources** (`Erdo_CRAGuard_Vuln_Source`, `modules/vulnerabilities/`): Patchstack first if
+  a key is set, else WPVulnerability (keyless, default on, setting `use_wpvulnerability`); a fatal
+  source error falls back to the next. WPVulnerability returns every advisory for a slug — filter by
+  the `operator` block (`Vuln_Source_Wpvulnerability::affects()`). Store advisory text as plain text
+  (decode entities, strip tags — never `sanitize_text_field()`, it HTML-encodes `<`).
+- **Loopback checks** use `Erdo_CRAGuard_Loopback`. A failed request (WP_Error) is never a pass:
+  return `not_checked` or an info finding. Studio's PHP server is slow — test with the
+  `erdo_craguard_loopback_timeout` filter raised, and `studio site start/stop` (WP may auto-update
+  core while it runs).
 - **Cron** (`cron/class-scan-scheduler.php`): schedules the automatic scan; must stay consistent
   with the AJAX manual-scan path on locking (both write the same transient) to avoid the two
   triggering concurrently.
@@ -147,7 +181,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 - All public methods: nonce verification + capability check + sanitization
 - Database queries: `$wpdb->prepare()` — never raw interpolation
 - Output: `esc_html()`, `esc_attr()`, `wp_kses_post()` — never raw echo
-- API keys in `wp_options`: never store plaintext — use base64 or encrypt before saving
+- API keys in `wp_options`: never plaintext or base64 — use `Erdo_CRAGuard_Secrets::encrypt()`
 
 ---
 
@@ -179,8 +213,13 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 
 ## Database
 
-- Table: `{prefix}erdo_craguard_scan_results`
-- Create with `dbDelta()` inside `Erdo_CRAGuard_Activator::activate()`
+- Tables: `{prefix}erdo_craguard_findings` (v2) and `{prefix}erdo_craguard_scan_results` (v1, kept
+  until the v1 screens are replaced)
+- Create/upgrade with `dbDelta()` in `Erdo_CRAGuard_Schema::install()`; `Schema::maybe_upgrade()`
+  runs on every load because activation hooks don't fire on in-place updates. Bump
+  `Schema::VERSION` for any table change.
+- Studio's `erdo-test` site runs on SQLite (db.php drop-in), so `studio wp db query` doesn't
+  work there — inspect data with `studio wp eval-file` instead.
 - Every query uses `$wpdb->prepare()`
 - Schema version stored in `erdo_craguard_db_version` option
 

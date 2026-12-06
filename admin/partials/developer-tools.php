@@ -36,9 +36,30 @@ $site_url = get_site_url();
 			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
 		</div>
 		<div class="erdo-craguard-deadline-banner__body">
-			<strong>CRA VDP deadline: September 11, 2026.</strong>
-			Your Vulnerability Disclosure Policy must be published and accessible before this date.
-			Penalties for non-compliance: up to €15 million or 2.5% of global turnover.
+			<?php
+			$erdo_craguard_reporting = Erdo_CRAGuard_Regulatory_Calendar::get( 'cra_reporting' );
+			$erdo_craguard_full      = Erdo_CRAGuard_Regulatory_Calendar::get( 'cra_full_application' );
+			?>
+			<strong>
+			<?php
+			echo esc_html(
+				sprintf(
+					/* translators: %s: date */
+					__( 'For software manufacturers: CRA vulnerability and incident reporting (Art. 14) applies since %s.', 'erdo-cra-compliance' ),
+					Erdo_CRAGuard_Regulatory_Calendar::display_date( $erdo_craguard_reporting )
+				)
+			);
+			?>
+			</strong>
+			<?php
+			echo esc_html(
+				sprintf(
+					/* translators: %s: date */
+					__( 'A coordinated vulnerability disclosure policy, SBOM and CE marking are required for products placed on the market from %s. These duties apply to manufacturers (e.g. plugin or theme vendors), not to ordinary website owners.', 'erdo-cra-compliance' ),
+					Erdo_CRAGuard_Regulatory_Calendar::display_date( $erdo_craguard_full )
+				)
+			);
+			?>
 		</div>
 	</div>
 
@@ -68,7 +89,7 @@ $site_url = get_site_url();
 				</div>
 				<div class="erdo-craguard-tool-card__meta">
 					<h3 class="erdo-craguard-tool-card__title">Vulnerability Disclosure Policy</h3>
-					<span class="erdo-craguard-badge erdo-craguard-badge--deadline">Required by Sept 11, 2026</span>
+					<span class="erdo-craguard-badge erdo-craguard-badge--warning"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'CRA: required from %s', 'erdo-cra-compliance' ), Erdo_CRAGuard_Regulatory_Calendar::display_date( $erdo_craguard_full ) ) ); ?></span>
 				</div>
 			</div>
 			<p class="erdo-craguard-tool-card__desc">
@@ -221,7 +242,7 @@ $site_url = get_site_url();
 				</div>
 				<div class="erdo-craguard-tool-card__meta">
 					<h3 class="erdo-craguard-tool-card__title">EU Declaration of Conformity</h3>
-					<span class="erdo-craguard-badge erdo-craguard-badge--warning">Required by Dec 11, 2027</span>
+					<span class="erdo-craguard-badge erdo-craguard-badge--warning"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'CRA: required from %s', 'erdo-cra-compliance' ), Erdo_CRAGuard_Regulatory_Calendar::display_date( $erdo_craguard_full ) ) ); ?></span>
 				</div>
 			</div>
 			<p class="erdo-craguard-tool-card__desc">

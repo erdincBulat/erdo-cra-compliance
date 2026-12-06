@@ -153,7 +153,7 @@ class Erdo_CRAGuard_Abilities {
 					}
 
 					try {
-						$results = Erdo_CRAGuard_Scan_Runner::run( $frameworks );
+						$results = Erdo_CRAGuard_Scan_Runner::run( $frameworks, 'ability' );
 					} catch ( \Throwable $e ) {
 						return new WP_Error( 'erdo_craguard_scan_failed', 'Scan failed: ' . $e->getMessage() );
 					}

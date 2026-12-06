@@ -34,6 +34,7 @@ class Erdo_CRAGuard_Deactivator {
 		$hooks = array(
 			'erdo_craguard_daily_scan',
 			'erdo_craguard_weekly_scan',
+			'erdo_craguard_scan_step',
 		);
 
 		foreach ( $hooks as $hook ) {
@@ -47,5 +48,6 @@ class Erdo_CRAGuard_Deactivator {
 	private static function flush_transients() {
 		delete_transient( 'erdo_craguard_scan_cache' );
 		delete_transient( 'erdo_craguard_patchstack_cache' );
+		delete_option( 'erdo_craguard_scan_lock' );
 	}
 }

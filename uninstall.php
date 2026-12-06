@@ -14,27 +14,24 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 global $wpdb;
 
-// ── 1. Drop custom DB table ──────────────────────────────────────────────────
+// ── 1. Drop custom DB tables ─────────────────────────────────────────────────
 $wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}erdo_craguard_scan_results`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}erdo_craguard_findings`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
-// ── 2. Delete all plugin options ─────────────────────────────────────────────
-$erdo_craguard_options = array(
-	'erdo_craguard_settings',
-	'erdo_craguard_db_version',
-	'erdo_craguard_score_history',
+// ── 2–3. Delete every plugin option and transient ────────────────────────────
+// A fixed list kept missing options added later (checklist state, report
+// marks, last-scan timestamps) and transients with per-plugin keys, so
+// everything carrying the plugin prefix is removed instead.
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( 'erdo_craguard_' ) . '%',
+		$wpdb->esc_like( '_transient_erdo_craguard_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_erdo_craguard_' ) . '%'
+	)
 );
-foreach ( $erdo_craguard_options as $erdo_craguard_option ) {
-	delete_option( $erdo_craguard_option );
-}
-
-// ── 3. Delete transients ──────────────────────────────────────────────────────
-$erdo_craguard_transients = array(
-	'erdo_craguard_scan_cache',
-	'erdo_craguard_patchstack_cache',
-);
-foreach ( $erdo_craguard_transients as $erdo_craguard_transient ) {
-	delete_transient( $erdo_craguard_transient );
-}
+wp_cache_flush();
 
 // ── 4. Remove uploaded files ──────────────────────────────────────────────────
 $erdo_craguard_upload_dir = wp_upload_dir();

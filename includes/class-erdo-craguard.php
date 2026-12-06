@@ -22,6 +22,9 @@ class Erdo_CRAGuard_Plugin {
 	 * Run the plugin — register all hooks.
 	 */
 	public function run() {
+		// Activation hooks don't run on in-place updates, so check the schema here.
+		Erdo_CRAGuard_Schema::maybe_upgrade();
+
 		$this->load_dependencies();
 		$this->define_capabilities();
 		$this->define_admin_hooks();
@@ -94,6 +97,12 @@ class Erdo_CRAGuard_Plugin {
 
 		add_action( 'erdo_craguard_daily_scan', array( $scheduler, 'run_daily_scan' ) );
 		add_action( 'erdo_craguard_weekly_scan', array( $scheduler, 'run_weekly_scan' ) );
+
+		// Background scan steps (see Erdo_CRAGuard_Scan_Queue).
+		add_action( Erdo_CRAGuard_Scan_Queue::STEP_HOOK, array( $this, 'run_scan_step' ) );
+
+		// Email new critical/high findings once per completed scan (cron, AJAX or WP-CLI).
+		add_action( 'erdo_craguard_scan_completed', array( 'Erdo_CRAGuard_Notifier', 'on_scan_completed' ) );
 	}
 
 	/**
@@ -142,6 +151,14 @@ class Erdo_CRAGuard_Plugin {
 
 		add_action( 'wp_abilities_api_categories_init', array( $abilities, 'register_category' ) );
 		add_action( 'wp_abilities_api_init', array( $abilities, 'register_abilities' ) );
+	}
+
+	/**
+	 * Cron callback for one background scan step. Takes no arguments on
+	 * purpose: do_action() would otherwise pass '' as the step's time budget.
+	 */
+	public function run_scan_step() {
+		Erdo_CRAGuard_Scan_Queue::step();
 	}
 
 	/**

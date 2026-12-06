@@ -92,6 +92,8 @@ function erdo_craguard_autoload( $class_name ) {
 	$search_dirs = array(
 		ERDO_CRAGUARD_PATH . 'includes/',
 		ERDO_CRAGUARD_PATH . 'admin/',
+		ERDO_CRAGUARD_PATH . 'modules/checks/',
+		ERDO_CRAGUARD_PATH . 'modules/vulnerabilities/',
 		ERDO_CRAGUARD_PATH . 'modules/scanner/',
 		ERDO_CRAGUARD_PATH . 'modules/patchstack/',
 		ERDO_CRAGUARD_PATH . 'modules/reports/',

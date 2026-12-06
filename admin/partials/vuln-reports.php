@@ -18,7 +18,7 @@ global $wpdb;
 
 $table         = $wpdb->prefix . 'erdo_craguard_scan_results';
 $ps_settings   = get_option( 'erdo_craguard_settings', array() );
-$ps_key_set    = ! empty( $ps_settings['patchstack_key'] );
+$ps_key_set    = Erdo_CRAGuard_Secrets::has( 'patchstack_key' );
 $ps_vuln_count = (int) get_option( 'erdo_craguard_patchstack_vuln_count', -1 );
 $reports_store = get_option( 'erdo_craguard_vuln_reports', array() );
 $now_ts        = time();
@@ -73,8 +73,10 @@ foreach ( $rows as $row ) {
 				'reported_at' => ! empty( $store['notification_at'] ) ? $store['notification_at'] : null,
 			),
 			'final_report'  => array(
-				'label'       => '14-day Final Report',
-				'deadline_ts' => $det_ts + 14 * DAY_IN_SECONDS,
+				// CRA Art. 14(2)(c): 14 days after a corrective measure is available —
+				// not after detection, so there is no fixed date to count down to here.
+				'label'       => 'Final Report',
+				'deadline_ts' => null,
 				'reported_at' => ! empty( $store['final_report_at'] ) ? $store['final_report_at'] : null,
 			),
 		),
@@ -101,7 +103,7 @@ if ( ! function_exists( 'erdo_craguard_ir_stage_display' ) ) :
 	/**
 	 * Return display info for a single timeline stage.
 	 *
-	 * @param int      $deadline_ts Unix timestamp the stage is due by.
+	 * @param int|null $deadline_ts Unix timestamp the stage is due by, or null if it depends on an event (a fix being released).
 	 * @param int|null $reported_at Unix timestamp the stage was reported at, or null if not yet reported.
 	 * @param int      $now_ts      Current Unix timestamp.
 	 * @return array{status: string, badge: string|null}
@@ -110,6 +112,12 @@ if ( ! function_exists( 'erdo_craguard_ir_stage_display' ) ) :
 		if ( $reported_at ) {
 			return array(
 				'status' => 'done',
+				'badge'  => null,
+			);
+		}
+		if ( null === $deadline_ts ) {
+			return array(
+				'status' => 'pending',
 				'badge'  => null,
 			);
 		}
@@ -158,7 +166,7 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 		<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
 		<div class="erdo-craguard-ir-infostrip__text">
 			<strong>CRA Article 14 / NIS2 Article 23 Reporting Obligations</strong>
-			<span>Early warning within <strong>24 hours</strong> · Notification within <strong>72 hours</strong> · Final report within <strong>14 days</strong> of discovery</span>
+			<span>Early warning within <strong>24 hours</strong> · Notification within <strong>72 hours</strong> · Final report <strong>14 days after a fix</strong> is available (exploited vulnerability) or <strong>one month after the notification</strong> (incident)</span>
 		</div>
 		<a href="https://www.enisa.europa.eu/topics/incident-response/csirt-network" target="_blank" rel="noopener" class="erdo-craguard-ir-infostrip__link">
 			Find your national CSIRT
@@ -289,7 +297,11 @@ $mark_nonce = wp_create_nonce( 'erdo_craguard_mark_reported' );
 							<div class="erdo-craguard-ir-stage__row">
 								<span class="erdo-craguard-ir-stage__label"><?php echo esc_html( $stage['label'] ); ?></span>
 								<span class="erdo-craguard-ir-stage__deadline">
-									Due: <?php echo esc_html( wp_date( 'M j, H:i', $stage['deadline_ts'] ) ); ?>
+									<?php if ( null === $stage['deadline_ts'] ) : ?>
+										<?php esc_html_e( 'Due: 14 days after a fix is available', 'erdo-cra-compliance' ); ?>
+									<?php else : ?>
+										Due: <?php echo esc_html( wp_date( 'M j, H:i', $stage['deadline_ts'] ) ); ?>
+									<?php endif; ?>
 								</span>
 								<?php if ( $badge ) : ?>
 									<span class="erdo-craguard-ir-stage__badge erdo-craguard-ir-stage__badge--<?php echo esc_attr( $stage_status ); ?>">

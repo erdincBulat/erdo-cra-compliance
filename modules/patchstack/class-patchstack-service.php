@@ -1,9 +1,6 @@
 <?php
 /**
- * Patchstack vulnerability intelligence service.
- *
- * Queries the Patchstack vulnerability API for known CVEs affecting
- * installed plugins. API key is stored base64-encoded in wp_options.
+ * Patchstack Threat Intelligence API client.
  *
  * @package Erdo_CRAGuard
  */
@@ -15,43 +12,45 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Patchstack_Service
  *
- * Wraps the Patchstack vulnerability API:
- * - test_connection(): validates the stored API key
- * - scan_plugins(): batch-checks installed plugins for known CVEs
- * - save_results(): persists findings to the DB scan results table
+ * Implements the Patchstack Threat Intelligence API (v2) as documented in
+ * its OpenAPI spec (docs.patchstack.com/schemas/threat-intel-standard.yaml):
+ *
+ *   Base URL  https://patchstack.com/database/api/v2
+ *   Auth      "PSKey: <key>" request header
+ *   Lookup    GET /product/{plugin|theme|WordPress}/{slug}/{version}
+ *             → { "vulnerabilities": [ { id, title, fixed_in, direct_url, … } ] }
+ *             404 = product/version unknown to Patchstack (not an error)
+ *   Exists    GET /product/{type}/{slug}/{version}/exists → { "vulnerable": bool }
+ *   Errors    401 missing/invalid key, 403 key not allowed, 429 rate limit
+ *
+ * v1 sent "Authorization: Bearer", called /plugins/{slug}?version= and
+ * validated keys against a /user endpoint — none of which exist — and it
+ * treated every failed request as "no vulnerabilities".
  */
 class Erdo_CRAGuard_Patchstack_Service {
 
-	/** Patchstack API base URL. */
-	const API_BASE = 'https://patchstack.com/database/api/v2';
-
-	/** HTTP request timeout in seconds. */
+	const API_BASE     = 'https://patchstack.com/database/api/v2';
 	const HTTP_TIMEOUT = 15;
-
-	/** Transient TTL for cached vulnerability responses (6 hours). */
-	const CACHE_TTL = 21600;
+	const CACHE_TTL    = 6 * HOUR_IN_SECONDS;
 
 	/**
-	 * Decoded API key, empty string if not configured.
+	 * Decrypted API key, '' if not configured.
 	 *
 	 * @var string
 	 */
-	private $api_key = '';
+	private $api_key;
 
 	/**
-	 * Load and decode the configured Patchstack API key, if any.
+	 * Load the configured key.
+	 *
+	 * @param string|null $api_key Override (tests); null reads the stored key.
 	 */
-	public function __construct() {
-		$settings = get_option( 'erdo_craguard_settings', array() );
-		$raw      = isset( $settings['patchstack_key'] ) ? $settings['patchstack_key'] : '';
-		if ( $raw ) {
-			$decoded       = base64_decode( $raw, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-			$this->api_key = ( false !== $decoded ) ? sanitize_text_field( $decoded ) : '';
-		}
+	public function __construct( $api_key = null ) {
+		$this->api_key = null === $api_key ? Erdo_CRAGuard_Secrets::get( 'patchstack_key' ) : (string) $api_key;
 	}
 
 	/**
-	 * Check whether a Patchstack API key is configured.
+	 * Whether a key is configured.
 	 *
 	 * @return bool
 	 */
@@ -60,7 +59,7 @@ class Erdo_CRAGuard_Patchstack_Service {
 	}
 
 	/**
-	 * Validate the stored API key by hitting the /user endpoint.
+	 * Validate the key with a cheap "exists" lookup for the running WordPress version.
 	 *
 	 * @return array { success: bool, message: string }
 	 */
@@ -68,58 +67,100 @@ class Erdo_CRAGuard_Patchstack_Service {
 		if ( ! $this->has_api_key() ) {
 			return array(
 				'success' => false,
-				'message' => 'No API key configured.',
+				'message' => __( 'No API key configured.', 'erdo-cra-compliance' ),
 			);
 		}
 
-		$response = wp_remote_get(
-			self::API_BASE . '/user',
-			array(
-				'timeout' => self::HTTP_TIMEOUT,
-				'headers' => $this->get_headers(),
-			)
-		);
+		$response = $this->request( '/product/wordpress/wordpress/' . rawurlencode( get_bloginfo( 'version' ) ) . '/exists' );
 
 		if ( is_wp_error( $response ) ) {
 			return array(
 				'success' => false,
-				'message' => 'Connection failed: ' . $response->get_error_message(),
+				/* translators: %s: error message */
+				'message' => sprintf( __( 'Connection failed: %s', 'erdo-cra-compliance' ), $response->get_error_message() ),
 			);
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
-
-		if ( 401 === $code || 403 === $code ) {
-			return array(
-				'success' => false,
-				'message' => 'Invalid API key. Please check your Patchstack credentials.',
-			);
-		}
-
-		if ( $code >= 200 && $code < 300 ) {
+		if ( 200 === $code || 404 === $code ) {
 			return array(
 				'success' => true,
-				'message' => 'Connection successful. API key is valid.',
+				'message' => __( 'Connection successful. The API key is valid.', 'erdo-cra-compliance' ),
 			);
 		}
 
 		return array(
 			'success' => false,
-			'message' => 'Unexpected response (HTTP ' . $code . '). Please try again.',
+			'message' => self::status_message( $code ),
 		);
 	}
 
 	/**
-	 * Scan a list of plugins for known vulnerabilities.
+	 * Vulnerabilities affecting one installed component.
 	 *
-	 * @param  array $plugins Array of [ 'slug' => string, 'version' => string, 'name' => string ].
-	 * @return array          Flat list of vulnerability result rows (same structure as other scanners).
+	 * @param string $type    'plugin', 'theme' or 'WordPress'.
+	 * @param string $slug    Slug ('WordPress' for core).
+	 * @param string $version Installed version.
+	 * @return array { status: ok|error, vulns: array[], message: string, code: int }
 	 */
-	public function scan_plugins( array $plugins ) {
-		if ( empty( $plugins ) ) {
-			return array();
+	public function lookup( $type, $slug, $version ) {
+		$type    = in_array( $type, array( 'plugin', 'theme', 'wordpress' ), true ) ? $type : 'plugin';
+		$slug    = strtolower( (string) $slug );
+		$version = (string) $version;
+
+		if ( '' === $slug || '' === $version ) {
+			return self::lookup_result( 'error', array(), __( 'Missing slug or version.', 'erdo-cra-compliance' ) );
 		}
 
+		$cache_key = 'erdo_craguard_ps3_' . md5( $this->api_key . '|' . $type . '|' . $slug . '|' . $version );
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) && isset( $cached['status'] ) ) {
+			return $cached;
+		}
+
+		$response = $this->request( '/product/' . $type . '/' . rawurlencode( $slug ) . '/' . rawurlencode( $version ) );
+
+		if ( is_wp_error( $response ) ) {
+			return self::lookup_result( 'error', array(), $response->get_error_message() );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+
+		if ( 404 === $code ) {
+			$result = self::lookup_result( 'ok', array() );
+			set_transient( $cache_key, $result, self::CACHE_TTL );
+			return $result;
+		}
+
+		if ( 200 !== $code ) {
+			return self::lookup_result( 'error', array(), self::status_message( $code ), $code );
+		}
+
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $body ) || ! isset( $body['vulnerabilities'] ) || ! is_array( $body['vulnerabilities'] ) ) {
+			return self::lookup_result( 'error', array(), __( 'Unexpected response from Patchstack.', 'erdo-cra-compliance' ), $code );
+		}
+
+		$vulns = array();
+		foreach ( $body['vulnerabilities'] as $vuln ) {
+			if ( is_array( $vuln ) && self::affects( $vuln, $version ) ) {
+				$vulns[] = self::normalize( $vuln );
+			}
+		}
+
+		$result = self::lookup_result( 'ok', $vulns );
+		set_transient( $cache_key, $result, self::CACHE_TTL );
+
+		return $result;
+	}
+
+	/**
+	 * Version 1 compatibility: scan active plugins and write rows the v1 screens read.
+	 *
+	 * @param array $plugins List of [ slug, version, name ].
+	 * @return array Result rows in the v1 shape.
+	 */
+	public function scan_plugins( array $plugins ) {
 		$results = array();
 
 		foreach ( $plugins as $plugin ) {
@@ -127,212 +168,159 @@ class Erdo_CRAGuard_Patchstack_Service {
 			$version = isset( $plugin['version'] ) ? $plugin['version'] : '';
 			$name    = isset( $plugin['name'] ) ? $plugin['name'] : $slug;
 
-			if ( empty( $slug ) ) {
+			$lookup = $this->lookup( 'plugin', $slug, $version );
+			if ( 'ok' !== $lookup['status'] ) {
 				continue;
 			}
 
-			$vulns = $this->fetch_plugin_vulns( $slug, $version );
-
-			if ( empty( $vulns ) ) {
-				continue;
-			}
-
-			foreach ( $vulns as $vuln ) {
-				$severity = $this->map_cvss_to_risk( isset( $vuln['cvss'] ) ? (float) $vuln['cvss'] : 0.0 );
-
+			foreach ( $lookup['vulns'] as $vuln ) {
 				$results[] = array(
-					'plugin_slug'    => $slug,
-					'plugin_name'    => $name,
-					'plugin_version' => $version,
-					'risk_level'     => $severity,
-					'findings'       => array(
+					'plugin_slug' => $slug,
+					'risk_level'  => self::v1_risk_level( $vuln ),
+					'findings'    => array(
 						'plugin_name'    => $name,
 						'plugin_version' => $version,
-						'vuln_id'        => isset( $vuln['id'] ) ? $vuln['id'] : '',
-						'vuln_title'     => isset( $vuln['title'] ) ? $vuln['title'] : 'Unknown vulnerability',
-						'cve'            => isset( $vuln['cve'] ) ? $vuln['cve'] : '',
-						'cvss'           => isset( $vuln['cvss'] ) ? (float) $vuln['cvss'] : null,
-						'fixed_in'       => isset( $vuln['fixed_in'] ) ? $vuln['fixed_in'] : '',
-						'patched'        => isset( $vuln['fixed_in'] ) && ! empty( $vuln['fixed_in'] ),
-						'references'     => isset( $vuln['references'] ) ? (array) $vuln['references'] : array(),
-						'reasons'        => array( $this->build_reason( $vuln, $version ) ),
-						'score'          => $this->cvss_to_score( isset( $vuln['cvss'] ) ? (float) $vuln['cvss'] : 0.0 ),
+						'vuln_id'        => $vuln['id'],
+						'vuln_title'     => $vuln['title'],
+						'cve'            => implode( ', ', $vuln['cve'] ),
+						'cvss'           => $vuln['cvss'],
+						'fixed_in'       => $vuln['fixed_in'],
+						'patched'        => '' !== $vuln['fixed_in'],
+						'references'     => '' !== $vuln['url'] ? array( $vuln['url'] ) : array(),
+						'reasons'        => array( $vuln['title'] ),
+						'score'          => null === $vuln['cvss'] ? 0 : (int) round( $vuln['cvss'] * 10 ),
 					),
 				);
 			}
 		}
 
-		$this->save_results( $results );
+		$this->save_v1_results( $results );
 
 		return $results;
 	}
 
 	/**
-	 * Fetch vulnerability data for a single plugin slug+version pair, with caching.
+	 * Send an authenticated GET request.
 	 *
-	 * @param  string $slug    Plugin slug.
-	 * @param  string $version Installed version.
-	 * @return array           Array of vulnerability objects (may be empty).
+	 * @param string $path Path below API_BASE.
+	 * @return array|WP_Error
 	 */
-	private function fetch_plugin_vulns( $slug, $version ) {
-		$cache_key = 'erdo_craguard_ps_' . sanitize_key( $slug ) . '_' . sanitize_key( $version );
-		$cached    = get_transient( $cache_key );
-
-		if ( false !== $cached ) {
-			return is_array( $cached ) ? $cached : array();
-		}
-
-		$url = add_query_arg(
-			array( 'version' => $version ),
-			self::API_BASE . '/plugins/' . rawurlencode( $slug )
-		);
-
-		$response = wp_remote_get(
-			$url,
+	private function request( $path ) {
+		return wp_remote_get(
+			self::API_BASE . $path,
 			array(
 				'timeout' => self::HTTP_TIMEOUT,
-				'headers' => $this->get_headers(),
+				'headers' => array(
+					'PSKey'  => $this->api_key,
+					'Accept' => 'application/json',
+				),
 			)
 		);
-
-		if ( is_wp_error( $response ) ) {
-			set_transient( $cache_key, array(), HOUR_IN_SECONDS );
-			return array();
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-
-		if ( 404 === $code ) {
-			// Plugin not in the database — clean bill of health.
-			set_transient( $cache_key, array(), self::CACHE_TTL );
-			return array();
-		}
-
-		if ( $code < 200 || $code >= 300 ) {
-			set_transient( $cache_key, array(), HOUR_IN_SECONDS );
-			return array();
-		}
-
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
-
-		if ( ! is_array( $body ) ) {
-			set_transient( $cache_key, array(), HOUR_IN_SECONDS );
-			return array();
-		}
-
-		// Normalise: the API may return a top-level object with a 'vulnerabilities' key,
-		// or a direct array of vulnerability objects.
-		$vulns = array();
-		if ( isset( $body['vulnerabilities'] ) && is_array( $body['vulnerabilities'] ) ) {
-			$vulns = $body['vulnerabilities'];
-		} elseif ( isset( $body[0] ) ) {
-			$vulns = $body;
-		}
-
-		// Keep only vulns that affect the installed version (unfixed, or fixed_in > current).
-		$vulns = $this->filter_affecting( $vulns, $version );
-
-		set_transient( $cache_key, $vulns, self::CACHE_TTL );
-
-		return $vulns;
 	}
 
 	/**
-	 * Remove vulnerabilities that have been fixed in a version <= the installed version.
+	 * Whether an advisory affects the installed version. The API already
+	 * filters by version; this is a safety net using fixed_in.
 	 *
-	 * @param  array  $vulns   Raw vulnerability list from API.
-	 * @param  string $version Installed plugin version.
-	 * @return array           Vulnerabilities still affecting this version.
+	 * @param array  $vuln    Advisory.
+	 * @param string $version Installed version.
+	 * @return bool
 	 */
-	private function filter_affecting( array $vulns, $version ) {
-		$active = array();
-
-		foreach ( $vulns as $vuln ) {
-			$fixed_in = isset( $vuln['fixed_in'] ) ? $vuln['fixed_in'] : '';
-
-			// No fix available yet → still affected.
-			if ( empty( $fixed_in ) ) {
-				$active[] = $vuln;
-				continue;
-			}
-
-			// Fixed in a version higher than what's installed → still affected.
-			if ( version_compare( $version, $fixed_in, '<' ) ) {
-				$active[] = $vuln;
-			}
-		}
-
-		return $active;
+	private static function affects( array $vuln, $version ) {
+		$fixed_in = isset( $vuln['fixed_in'] ) ? (string) $vuln['fixed_in'] : '';
+		return '' === $fixed_in || version_compare( $version, $fixed_in, '<' );
 	}
 
 	/**
-	 * Map CVSS score to our internal risk level.
+	 * Normalise an advisory to the fields this plugin uses. Standard-tier
+	 * responses have no CVSS/CVE; extended-tier fields are used when present.
 	 *
-	 * @param  float $cvss CVSS base score (0.0–10.0).
-	 * @return string       'high' | 'medium' | 'low' | 'unknown'
-	 */
-	private function map_cvss_to_risk( $cvss ) {
-		if ( $cvss <= 0 ) {
-			return 'unknown';
-		}
-		if ( $cvss >= 7.0 ) {
-			return 'high';
-		}
-		if ( $cvss >= 4.0 ) {
-			return 'medium';
-		}
-		return 'low';
-	}
-
-	/**
-	 * Convert CVSS score to a 0–100 integer score for the PDF/display layer.
-	 *
-	 * @param  float $cvss CVSS score.
-	 * @return int
-	 */
-	private function cvss_to_score( $cvss ) {
-		return (int) round( $cvss * 10 );
-	}
-
-	/**
-	 * Build a human-readable reason string for a vulnerability.
-	 *
-	 * @param  array  $vuln    Vulnerability data.
-	 * @param  string $version Installed version.
-	 * @return string
-	 */
-	private function build_reason( array $vuln, $version ) {
-		$title    = isset( $vuln['title'] ) ? $vuln['title'] : 'Unknown vulnerability';
-		$cve      = isset( $vuln['cve'] ) ? ' (' . $vuln['cve'] . ')' : '';
-		$cvss     = isset( $vuln['cvss'] ) ? ' — CVSS ' . number_format( (float) $vuln['cvss'], 1 ) : '';
-		$fixed_in = isset( $vuln['fixed_in'] ) && $vuln['fixed_in']
-			? ' Fixed in v' . $vuln['fixed_in'] . '. Update immediately.'
-			: ' No patch available yet.';
-
-		return $title . $cve . $cvss . '. Installed: v' . $version . '.' . $fixed_in;
-	}
-
-	/**
-	 * Build default request headers for all API calls.
-	 *
+	 * @param array $vuln Raw advisory.
 	 * @return array
 	 */
-	private function get_headers() {
+	private static function normalize( array $vuln ) {
+		$cve = isset( $vuln['cve'] ) ? (array) $vuln['cve'] : array();
+		$cve = array_map(
+			function ( $id ) {
+				$id = sanitize_text_field( (string) $id );
+				return 0 === stripos( $id, 'CVE-' ) ? $id : 'CVE-' . $id;
+			},
+			array_filter( $cve )
+		);
+
 		return array(
-			'Authorization' => 'Bearer ' . $this->api_key,
-			'Accept'        => 'application/json',
-			'User-Agent'    => 'Erdo CRA Compliance/' . ERDO_CRAGUARD_VERSION . '; ' . get_bloginfo( 'url' ),
+			'id'           => isset( $vuln['id'] ) ? (int) $vuln['id'] : 0,
+			// Not sanitize_text_field(): it would encode "<= 3.6" as "&lt;= 3.6". Escaped on output instead.
+			'title'        => isset( $vuln['title'] ) ? trim( wp_strip_all_tags( html_entity_decode( (string) $vuln['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) : '',
+			'fixed_in'     => isset( $vuln['fixed_in'] ) ? sanitize_text_field( (string) $vuln['fixed_in'] ) : '',
+			'url'          => isset( $vuln['direct_url'] ) ? esc_url_raw( $vuln['direct_url'] ) : '',
+			'disclosed'    => isset( $vuln['disclosed_at'] ) ? sanitize_text_field( $vuln['disclosed_at'] ) : '',
+			'cvss'         => isset( $vuln['cvss_score'] ) && is_numeric( $vuln['cvss_score'] ) ? (float) $vuln['cvss_score'] : null,
+			'cve'          => array_values( $cve ),
+			'is_exploited' => ! empty( $vuln['is_exploited'] ),
 		);
 	}
 
 	/**
-	 * Persist Patchstack scan results to the database.
-	 * Replaces any previous Patchstack rows before inserting.
+	 * Version 1 risk level (high/medium/low) for the legacy rows.
 	 *
-	 * @param  array $results Scan result entries.
-	 * @return int            Number of rows inserted.
+	 * @param array $vuln Normalised advisory.
+	 * @return string
 	 */
-	private function save_results( array $results ) {
+	private static function v1_risk_level( array $vuln ) {
+		if ( null === $vuln['cvss'] ) {
+			return 'high';
+		}
+		if ( $vuln['cvss'] >= 7.0 ) {
+			return 'high';
+		}
+		return $vuln['cvss'] >= 4.0 ? 'medium' : 'low';
+	}
+
+	/**
+	 * Human-readable message for an HTTP status.
+	 *
+	 * @param int $code HTTP status.
+	 * @return string
+	 */
+	private static function status_message( $code ) {
+		switch ( $code ) {
+			case 401:
+				return __( 'Patchstack rejected the API key (missing or invalid).', 'erdo-cra-compliance' );
+			case 403:
+				// In practice Patchstack also answers 403 (not 401) for an unknown key.
+				return __( 'Patchstack refused the API key: it is invalid, or not allowed to use the vulnerability lookup.', 'erdo-cra-compliance' );
+			case 429:
+				return __( 'Patchstack rate limit reached. Lookups will resume later.', 'erdo-cra-compliance' );
+		}
+		/* translators: %d: HTTP status code */
+		return sprintf( __( 'Unexpected response from Patchstack (HTTP %d).', 'erdo-cra-compliance' ), $code );
+	}
+
+	/**
+	 * Build a lookup result.
+	 *
+	 * @param string $status  ok|error.
+	 * @param array  $vulns   Normalised advisories.
+	 * @param string $message Error message.
+	 * @param int    $code    HTTP status (errors).
+	 * @return array
+	 */
+	private static function lookup_result( $status, array $vulns, $message = '', $code = 0 ) {
+		return array(
+			'status'  => $status,
+			'vulns'   => $vulns,
+			'message' => $message,
+			'code'    => (int) $code,
+		);
+	}
+
+	/**
+	 * Replace the v1 "patchstack" rows in the legacy scan_results table.
+	 *
+	 * @param array $results v1-shaped rows.
+	 */
+	private function save_v1_results( array $results ) {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
@@ -341,7 +329,6 @@ class Erdo_CRAGuard_Patchstack_Service {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->delete( $table, array( 'scan_type' => 'patchstack' ), array( '%s' ) );
 
-		$inserted = 0;
 		foreach ( $results as $result ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->insert(
@@ -355,17 +342,9 @@ class Erdo_CRAGuard_Patchstack_Service {
 				),
 				array( '%s', '%s', '%s', '%s', '%s' )
 			);
-			++$inserted;
 		}
 
-		if ( $inserted > 0 ) {
-			update_option( 'erdo_craguard_last_patchstack_scan_at', $now );
-			update_option( 'erdo_craguard_patchstack_vuln_count', count( $results ) );
-		} else {
-			// Clean scan — reset vuln count.
-			update_option( 'erdo_craguard_patchstack_vuln_count', 0 );
-		}
-
-		return $inserted;
+		update_option( 'erdo_craguard_last_patchstack_scan_at', $now );
+		update_option( 'erdo_craguard_patchstack_vuln_count', count( $results ) );
 	}
 }

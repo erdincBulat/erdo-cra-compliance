@@ -1,0 +1,55 @@
+<?php
+/**
+ * Extension points for add-ons (including a future Pro add-on).
+ *
+ * @package Erdo_CRAGuard
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class Erdo_CRAGuard_Extensions
+ *
+ * The free plugin stays fully functional on its own (WordPress.org rule:
+ * no locked or trial features). Add-ons extend it through hooks only:
+ *
+ *   Filters
+ *     erdo_craguard_has_feature             (bool, string $feature) — see has_feature()
+ *     erdo_craguard_check_classes           add compliance checks
+ *     erdo_craguard_frameworks              add frameworks
+ *     erdo_craguard_applicable_frameworks   change which frameworks apply
+ *     erdo_craguard_regulatory_milestones   add dates to the calendar
+ *     erdo_craguard_third_party_services    extend the GDPR service catalogue
+ *     erdo_craguard_vuln_sources            add or reorder vulnerability databases
+ *     erdo_craguard_exposed_file_probes     add sensitive paths to probe
+ *     erdo_craguard_notification_findings   change or suppress notification emails
+ *     erdo_craguard_sanitize_settings       keep add-on settings on save
+ *     erdo_craguard_admin_page_hooks        load admin assets on add-on pages
+ *   Actions
+ *     erdo_craguard_admin_menu              add submenu pages
+ *     erdo_craguard_settings_sections       add settings sections/fields
+ *     erdo_craguard_checks_completed        after every engine run (any subset)
+ *     erdo_craguard_scan_completed          once per finished full scan
+ */
+class Erdo_CRAGuard_Extensions {
+
+	/**
+	 * Whether an add-on provides a feature, e.g. 'white_label_reports' or
+	 * 'multisite_dashboard'. The free plugin provides none of these itself;
+	 * it only asks, so add-ons can switch their own UI on.
+	 *
+	 * @param string $feature Feature key.
+	 * @return bool
+	 */
+	public static function has_feature( $feature ) {
+		/**
+		 * Filter whether an optional feature is available.
+		 *
+		 * @param bool   $available Default false.
+		 * @param string $feature   Feature key.
+		 */
+		return (bool) apply_filters( 'erdo_craguard_has_feature', false, (string) $feature );
+	}
+}

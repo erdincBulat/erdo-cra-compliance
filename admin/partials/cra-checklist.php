@@ -53,8 +53,8 @@ $categories = array(
 		'items' => array(
 			'inc_1' => 'ENISA/national CSIRT reporting channel identified and configured',
 			'inc_2' => '24-hour early warning process for actively exploited vulnerabilities documented',
-			'inc_3' => '72-hour full incident report process documented and tested',
-			'inc_4' => 'Monthly update procedure defined for major ongoing incidents',
+			'inc_3' => '72-hour notification process documented and tested',
+			'inc_4' => 'Final report process defined: 14 days after a fix is available (exploited vulnerabilities), one month after the notification (severe incidents)',
 		),
 	),
 	'documentation' => array(

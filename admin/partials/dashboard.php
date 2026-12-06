@@ -55,7 +55,7 @@ $compliance_score = $last_scan
 $ps_vuln_count = (int) get_option( 'erdo_craguard_patchstack_vuln_count', -1 );
 $ps_last_scan  = get_option( 'erdo_craguard_last_patchstack_scan_at', null );
 $ps_settings   = get_option( 'erdo_craguard_settings', array() );
-$ps_key_set    = ! empty( $ps_settings['patchstack_key'] );
+$ps_key_set    = Erdo_CRAGuard_Secrets::has( 'patchstack_key' );
 
 // Pull Patchstack rows from DB.
 $ps_vulns = array();
@@ -103,29 +103,20 @@ foreach ( $ps_vulns as $v ) {
 
 // CRA regulatory deadlines — computed once, used in the deadline tracker section.
 $now_ts        = time();
-$cra_deadlines = array(
-	array(
-		'timestamp'  => mktime( 0, 0, 0, 6, 1, 2026 ),
-		'date_label' => 'June 2026',
-		'title'      => 'Vulnerability Reporting',
-		'article'    => 'CRA Article 14',
-		'obligation' => '24-hour early warning + 72-hour full report to ENISA/CSIRT required for all actively exploited vulnerabilities.',
-	),
-	array(
-		'timestamp'  => mktime( 0, 0, 0, 9, 11, 2026 ),
-		'date_label' => 'Sep 11, 2026',
-		'title'      => 'VDP & Incident Reporting',
-		'article'    => 'CRA Articles 11 & 14',
-		'obligation' => 'Vulnerability Disclosure Policy becomes legally mandatory. Security incidents require 24h alert, 72h full report, and monthly updates for major incidents.',
-	),
-	array(
-		'timestamp'  => mktime( 0, 0, 0, 12, 11, 2027 ),
-		'date_label' => 'Dec 11, 2027',
-		'title'      => 'Full CRA Enforcement',
-		'article'    => 'CRA Full Implementation',
-		'obligation' => 'Security-by-design, conformity assessment, and CE marking mandatory for all digital products on the EU market. Penalties up to €15M or 2.5% of annual turnover.',
-	),
-);
+$cra_deadlines = array();
+// Dates come from the verified calendar; the entry-into-force date carries no obligation of its own.
+foreach ( Erdo_CRAGuard_Regulatory_Calendar::get_milestones() as $erdo_craguard_milestone ) {
+	if ( 'cra' !== $erdo_craguard_milestone['framework'] || 'cra_entry_into_force' === $erdo_craguard_milestone['id'] ) {
+		continue;
+	}
+	$cra_deadlines[] = array(
+		'timestamp'  => Erdo_CRAGuard_Regulatory_Calendar::timestamp( $erdo_craguard_milestone ),
+		'date_label' => Erdo_CRAGuard_Regulatory_Calendar::display_date( $erdo_craguard_milestone ),
+		'title'      => $erdo_craguard_milestone['title'],
+		'article'    => $erdo_craguard_milestone['article'],
+		'obligation' => $erdo_craguard_milestone['obligation'],
+	);
+}
 foreach ( $cra_deadlines as &$dl ) {
 	$days       = (int) ceil( ( $dl['timestamp'] - $now_ts ) / DAY_IN_SECONDS );
 	$dl['days'] = $days;
