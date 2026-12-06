@@ -160,6 +160,19 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   source error falls back to the next. WPVulnerability returns every advisory for a slug — filter by
   the `operator` block (`Vuln_Source_Wpvulnerability::affects()`). Store advisory text as plain text
   (decode entities, strip tags — never `sanitize_text_field()`, it HTML-encodes `<`).
+- **Applicability** (`Erdo_CRAGuard_Site_Profile`): answers from the Setup screen
+  (`admin/class-admin-setup.php`, option `erdo_craguard_profile`, WP-CLI `wp erdo-craguard profile`)
+  decide which frameworks apply (security, gdpr, eaa, consumer, ai_act, nis2, cra). Before setup,
+  answers are guessed from installed plugins and NIS2/CRA stay off. The v1 `active_frameworks`
+  setting is ignored by v2. Organisational measures are self-declared (`Erdo_CRAGuard_Attestations`,
+  `Erdo_CRAGuard_Declaration_Check`) and always labelled as such.
+- **Page content checks** (GDPR, EAA, consumer) read `Erdo_CRAGuard_Page_Sampler` (≤ 7 public pages
+  fetched as a first-time visitor) parsed by `Erdo_CRAGuard_Html_Scan` (WP_HTML_Tag_Processor
+  tokens — no regex HTML parsing). Subclass `Erdo_CRAGuard_Page_Check` for per-page issue counts.
+  Third-party services: `Erdo_CRAGuard_Service_Catalog` (a tag a consent tool neutralised —
+  `type="text/plain"`, `data-src` — counts as blocked; inline code counts only if it loads/calls).
+- Every catalogue slug (AI plugins, overlays, security/backup/log plugins) must be checked against
+  the WP.org API before it is added — v1 shipped several wrong slugs.
 - **Loopback checks** use `Erdo_CRAGuard_Loopback`. A failed request (WP_Error) is never a pass:
   return `not_checked` or an info finding. Studio's PHP server is slow — test with the
   `erdo_craguard_loopback_timeout` filter raised, and `studio site start/stop` (WP may auto-update

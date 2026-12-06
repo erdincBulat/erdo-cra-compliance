@@ -121,6 +121,63 @@ class Erdo_CRAGuard_CLI_Command {
 	}
 
 	/**
+	 * Show or set the site profile (which EU rules apply).
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--<field>=<value>]
+	 * : Set an answer, e.g. --sells_online=consumers. Questions: eu_presence,
+	 * sells_online, employees, turnover, nis2_sector, distributes_software,
+	 * ai_chatbot, ai_content. Setting any answer marks setup as completed.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard profile
+	 *     wp erdo-craguard profile --sells_online=consumers --employees=10_49
+	 *
+	 * @param array $args       Positional arguments (unused).
+	 * @param array $assoc_args Answers to set.
+	 */
+	public function profile( $args, $assoc_args ) {
+		$updates = array_intersect_key( $assoc_args, Erdo_CRAGuard_Site_Profile::QUESTIONS );
+		$unknown = array_diff_key( $assoc_args, Erdo_CRAGuard_Site_Profile::QUESTIONS );
+		if ( ! empty( $unknown ) ) {
+			WP_CLI::error( 'Unknown question(s): ' . implode( ', ', array_keys( $unknown ) ) );
+		}
+
+		$profile = Erdo_CRAGuard_Site_Profile::current();
+		if ( ! empty( $updates ) ) {
+			foreach ( $updates as $key => $value ) {
+				if ( ! in_array( $value, Erdo_CRAGuard_Site_Profile::QUESTIONS[ $key ], true ) ) {
+					WP_CLI::error( sprintf( '%s must be one of: %s', $key, implode( ', ', Erdo_CRAGuard_Site_Profile::QUESTIONS[ $key ] ) ) );
+				}
+			}
+			$profile = Erdo_CRAGuard_Site_Profile::save( array_merge( $profile->get_answers(), $updates ) );
+			WP_CLI::success( 'Profile saved.' );
+		}
+
+		WP_CLI::log( $profile->is_completed() ? 'Setup: completed' : 'Setup: not completed (guessed answers: ' . implode( ', ', $profile->get_assumed() ) . ')' );
+		$rows = array();
+		foreach ( $profile->get_answers() as $key => $value ) {
+			$rows[] = array(
+				'question' => $key,
+				'answer'   => $value,
+			);
+		}
+		WP_CLI\Utils\format_items( 'table', $rows, array( 'question', 'answer' ) );
+
+		$rows = array();
+		foreach ( $profile->get_applicability() as $fw => $row ) {
+			$rows[] = array(
+				'framework' => $fw,
+				'applies'   => $row['applies'] ? 'yes' : 'no',
+				'reason'    => $row['reason'],
+			);
+		}
+		WP_CLI\Utils\format_items( 'table', $rows, array( 'framework', 'applies', 'reason' ) );
+	}
+
+	/**
 	 * Run the v2 compliance checks and show each check's outcome.
 	 *
 	 * ## OPTIONS

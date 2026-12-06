@@ -24,6 +24,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     erdo_craguard_third_party_services    extend the GDPR service catalogue
  *     erdo_craguard_vuln_sources            add or reorder vulnerability databases
  *     erdo_craguard_exposed_file_probes     add sensitive paths to probe
+ *     erdo_craguard_framework_applicability change which frameworks apply and why
+ *     erdo_craguard_ai_catalog              extend the AI plugin catalogue
+ *     erdo_craguard_attestation_definitions add self-declared measures
+ *     erdo_craguard_sampled_pages           change the pages content checks look at
+ *     erdo_craguard_necessary_cookie_prefixes  cookies treated as strictly necessary
+ *     erdo_craguard_loopback_timeout        timeout of the site's requests to itself
  *     erdo_craguard_notification_findings   change or suppress notification emails
  *     erdo_craguard_sanitize_settings       keep add-on settings on save
  *     erdo_craguard_admin_page_hooks        load admin assets on add-on pages

@@ -36,7 +36,7 @@ class Erdo_CRAGuard_Loopback {
 	 * Request a URL of this site.
 	 *
 	 * @param string $path     Path relative to the home URL (e.g. 'readme.html'), or a full URL on this site.
-	 * @param array  $args     { method: GET|POST, redirection: int, scheme: http|https|null }.
+	 * @param array  $args     { method: GET|POST, redirection: int, scheme: http|https|null, limit: int bytes }.
 	 * @return array|WP_Error  wp_remote_request() response.
 	 */
 	public static function request( $path, array $args = array() ) {
@@ -46,6 +46,7 @@ class Erdo_CRAGuard_Loopback {
 				'method'      => 'GET',
 				'redirection' => 0,
 				'scheme'      => null,
+				'limit'       => self::BODY_SIZE,
 			)
 		);
 
@@ -54,7 +55,7 @@ class Erdo_CRAGuard_Loopback {
 			$url = set_url_scheme( $url, $args['scheme'] );
 		}
 
-		$key = md5( $args['method'] . '|' . $args['redirection'] . '|' . $url );
+		$key = md5( $args['method'] . '|' . $args['redirection'] . '|' . (int) $args['limit'] . '|' . $url );
 		if ( isset( self::$cache[ $key ] ) ) {
 			return self::$cache[ $key ];
 		}
@@ -74,7 +75,7 @@ class Erdo_CRAGuard_Loopback {
 				'timeout'             => (int) apply_filters( 'erdo_craguard_loopback_timeout', self::TIMEOUT ),
 				'redirection'         => (int) $args['redirection'],
 				'sslverify'           => $sslverify,
-				'limit_response_size' => self::BODY_SIZE,
+				'limit_response_size' => (int) $args['limit'],
 				'user-agent'          => 'Erdo EU Compliance/' . ERDO_CRAGUARD_VERSION . ' (self-check)',
 				'cookies'             => array(),
 				'headers'             => array( 'Cache-Control' => 'no-cache' ),

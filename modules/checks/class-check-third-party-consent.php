@@ -12,42 +12,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Check_Third_Party_Consent
  *
- * Detection uses the script list captured on real front-end page loads
- * (see Erdo_CRAGuard_Plugin::capture_frontend_scripts()). v1 fell back to
- * the admin-side script registry when that capture was missing, which
- * misses almost every front-end tracker and so looked "clean"; this check
- * reports "not checked" instead. v1 also flagged every site without a
- * consent plugin, even sites that load no third-party services at all.
+ * Loads the sampled public pages as a first-time visitor who has not
+ * consented (Erdo_CRAGuard_Page_Sampler) and looks for third-party
+ * services in scripts, iframes, stylesheets and images
+ * (Erdo_CRAGuard_Service_Catalog). A consent tool being installed is not
+ * enough: services must not load until consent is given, so a service
+ * whose tag is not neutralised (type="text/plain", data-src, …) counts as
+ * loaded before consent even when a consent tool is active.
+ *
+ * Payment providers needed for a purchase are excluded (they still need
+ * disclosure — see gdpr.policy_disclosure). If the pages cannot be loaded,
+ * the scripts captured on real front-end visits are used instead; if
+ * neither is available the check reports "not checked".
  */
 class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
-
-	/**
-	 * Third-party services: key => [ label, [ URL fragments ] ].
-	 *
-	 * @var array
-	 */
-	const SERVICES = array(
-		'google-analytics'    => array( 'Google Analytics / Tag Manager', array( 'google-analytics.com', 'googletagmanager.com' ) ),
-		'google-fonts'        => array( 'Google Fonts', array( 'fonts.googleapis.com', 'fonts.gstatic.com' ) ),
-		'google-maps'         => array( 'Google Maps', array( 'maps.googleapis.com', 'maps.google.com' ) ),
-		'google-recaptcha'    => array( 'Google reCAPTCHA', array( 'google.com/recaptcha', '/recaptcha/api', 'recaptcha.net' ) ),
-		'youtube'             => array( 'YouTube', array( 'youtube.com/iframe_api', 'youtube.com/embed', 'youtube-nocookie.com' ) ),
-		'facebook-pixel'      => array( 'Meta (Facebook) Pixel', array( 'connect.facebook.net', 'facebook.com/tr' ) ),
-		'hotjar'              => array( 'Hotjar', array( 'static.hotjar.com' ) ),
-		'microsoft-clarity'   => array( 'Microsoft Clarity', array( 'clarity.ms' ) ),
-		'intercom'            => array( 'Intercom', array( 'widget.intercom.io', 'js.intercom.io' ) ),
-		'hubspot'             => array( 'HubSpot', array( 'js.hs-scripts.com', 'js.hubspot.com', 'js.hs-analytics.net' ) ),
-		'linkedin-insight'    => array( 'LinkedIn Insight Tag', array( 'snap.licdn.com' ) ),
-		'x-ads'               => array( 'X (Twitter) Ads', array( 'static.ads-twitter.com' ) ),
-		'tiktok-pixel'        => array( 'TikTok Pixel', array( 'analytics.tiktok.com' ) ),
-		'pinterest-tag'       => array( 'Pinterest Tag', array( 's.pinimg.com/ct' ) ),
-		'cloudflare-insights' => array( 'Cloudflare Web Analytics', array( 'static.cloudflareinsights.com' ) ),
-		'disqus'              => array( 'Disqus', array( 'disqus.com/embed.js', 'disquscdn.com' ) ),
-		'crisp-chat'          => array( 'Crisp Chat', array( 'client.crisp.chat' ) ),
-		'tawk'                => array( 'Tawk.to', array( 'embed.tawk.to' ) ),
-		'stripe'              => array( 'Stripe.js', array( 'js.stripe.com' ) ),
-		'paypal'              => array( 'PayPal', array( 'paypal.com/sdk' ) ),
-	);
 
 	/**
 	 * Consent management plugins: slug => label.
@@ -120,30 +98,68 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 	 * {@inheritDoc}
 	 */
 	public function run() {
-		$sources = get_transient( 'erdo_craguard_frontend_scripts' );
+		$pages = Erdo_CRAGuard_Page_Sampler::get_scanned();
 
-		if ( ! is_array( $sources ) || empty( $sources ) ) {
-			return Erdo_CRAGuard_Check_Result::not_checked(
-				__( 'No front-end page load has been recorded in the last 12 hours, so the scripts your visitors receive are unknown. Open the home page once in a browser, then scan again.', 'erdo-cra-compliance' )
+		if ( ! empty( $pages ) ) {
+			$services = Erdo_CRAGuard_Service_Catalog::detect_on_pages( $pages );
+			$tools    = Erdo_CRAGuard_Service_Catalog::consent_tools( $pages );
+			$source   = 'pages';
+		} else {
+			$captured = get_transient( 'erdo_craguard_frontend_scripts' );
+			if ( ! is_array( $captured ) || empty( $captured ) ) {
+				$reason = Erdo_CRAGuard_Page_Sampler::failure_reason();
+				return Erdo_CRAGuard_Check_Result::not_checked( null !== $reason ? $reason : __( 'No public page could be loaded.', 'erdo-cra-compliance' ) );
+			}
+			$services = $this->from_captured( $captured );
+			$tools    = Erdo_CRAGuard_Service_Catalog::consent_tools( array() );
+			$source   = 'captured';
+		}
+
+		$needs_consent = array_filter(
+			$services,
+			function ( $service ) {
+				return $service['unblocked'] && ! in_array( $service['category'], Erdo_CRAGuard_Service_Catalog::NO_CONSENT_CATEGORIES, true );
+			}
+		);
+
+		if ( empty( $needs_consent ) ) {
+			return Erdo_CRAGuard_Check_Result::pass(
+				empty( $services )
+					? __( 'No third-party tracking or embedded services were found on the sampled pages.', 'erdo-cra-compliance' )
+					: __( 'Third-party services on the sampled pages stay blocked until the visitor consents.', 'erdo-cra-compliance' )
 			);
 		}
 
-		$services = $this->detect_services( $sources );
-		$consent  = Erdo_CRAGuard_Environment::find_active_plugin( self::CONSENT_PLUGINS );
+		$labels   = implode( ', ', wp_list_pluck( $needs_consent, 'label' ) );
+		$evidence = array(
+			'services'      => array_values( $needs_consent ),
+			'consent_tools' => $tools,
+			'source'        => $source,
+		);
 
-		if ( empty( $services ) ) {
-			return Erdo_CRAGuard_Check_Result::pass( __( 'No known third-party tracking or embedding services were found in the scripts your pages load.', 'erdo-cra-compliance' ) );
+		if ( empty( $tools ) ) {
+			return Erdo_CRAGuard_Check_Result::with_findings(
+				array(
+					$this->finding(
+						Erdo_CRAGuard_Finding::SEVERITY_HIGH,
+						__( 'Third-party services load without a consent tool', 'erdo-cra-compliance' ),
+						'',
+						/* translators: %s: service names */
+						sprintf( __( 'Your pages load %s for every visitor, and no consent management tool is active.', 'erdo-cra-compliance' ), $labels ),
+						$evidence
+					),
+				)
+			);
 		}
 
-		$labels = wp_list_pluck( $services, 'label' );
-
-		if ( $consent ) {
-			return Erdo_CRAGuard_Check_Result::pass(
+		if ( 'captured' === $source ) {
+			// Registered script URLs say nothing about whether the consent tool blocks them.
+			return Erdo_CRAGuard_Check_Result::not_checked(
 				sprintf(
-					/* translators: 1: consent plugin name, 2: service names */
-					__( 'Consent tool active (%1$s) for: %2$s. Make sure it blocks these services until consent is given.', 'erdo-cra-compliance' ),
-					$consent['label'],
-					implode( ', ', $labels )
+					/* translators: 1: consent tool names, 2: service names */
+					__( '%1$s is active and the site uses %2$s, but the pages could not be loaded to see whether these are blocked until consent.', 'erdo-cra-compliance' ),
+					implode( ', ', $tools ),
+					$labels
 				)
 			);
 		}
@@ -152,54 +168,43 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 			array(
 				$this->finding(
 					Erdo_CRAGuard_Finding::SEVERITY_HIGH,
-					__( 'Third-party services load without a consent tool', 'erdo-cra-compliance' ),
-					'',
+					__( 'Third-party services load before consent', 'erdo-cra-compliance' ),
+					'before_consent',
 					sprintf(
-						/* translators: %s: service names */
-						__( 'Your pages load %s, and no consent management plugin is active.', 'erdo-cra-compliance' ),
-						implode( ', ', $labels )
+						/* translators: 1: consent tool names, 2: service names */
+						__( '%1$s is active, but %2$s still load before the visitor has agreed. Configure the consent tool to block them until consent.', 'erdo-cra-compliance' ),
+						implode( ', ', $tools ),
+						$labels
 					),
-					array( 'services' => array_values( $services ) )
+					$evidence
 				),
 			)
 		);
 	}
 
 	/**
-	 * Match script URLs against the service catalogue.
+	 * Services from script URLs captured on real front-end visits.
 	 *
-	 * @param array $sources handle => src.
-	 * @return array service key => { key, label, handle, src }.
+	 * @param array $captured handle => src.
+	 * @return array
 	 */
-	private function detect_services( array $sources ) {
-		/**
-		 * Filter the third-party service catalogue used for GDPR detection.
-		 *
-		 * @param array $services key => [ label, [ URL fragments ] ].
-		 */
-		$catalogue = (array) apply_filters( 'erdo_craguard_third_party_services', self::SERVICES );
-
-		$found = array();
-		foreach ( $sources as $handle => $src ) {
-			$src = (string) $src;
-			foreach ( $catalogue as $key => $service ) {
-				if ( isset( $found[ $key ] ) || ! is_array( $service ) || ! isset( $service[1] ) ) {
-					continue;
-				}
-				foreach ( (array) $service[1] as $fragment ) {
-					if ( '' !== $fragment && false !== stripos( $src, $fragment ) ) {
-						$found[ $key ] = array(
-							'key'    => $key,
-							'label'  => (string) $service[0],
-							'handle' => (string) $handle,
-							'src'    => esc_url_raw( $src ),
-						);
-						break;
-					}
-				}
+	private function from_captured( array $captured ) {
+		$services = Erdo_CRAGuard_Service_Catalog::services();
+		$found    = array();
+		foreach ( $captured as $src ) {
+			$key = Erdo_CRAGuard_Service_Catalog::match( (string) $src );
+			if ( null === $key || isset( $found[ $key ] ) ) {
+				continue;
 			}
+			$found[ $key ] = array(
+				'key'       => $key,
+				'label'     => (string) $services[ $key ][0],
+				'category'  => isset( $services[ $key ][3] ) ? (string) $services[ $key ][3] : '',
+				'unblocked' => true, // Registered scripts: blocking state unknown, assume loaded.
+				'pages'     => array(),
+				'sample'    => esc_url_raw( (string) $src ),
+			);
 		}
-
 		return $found;
 	}
 }

@@ -47,11 +47,29 @@ class Erdo_CRAGuard_Check_Registry {
 		'Erdo_CRAGuard_Check_User_Enumeration',
 		// GDPR.
 		'Erdo_CRAGuard_Check_Privacy_Policy',
+		'Erdo_CRAGuard_Check_Policy_Disclosure',
 		'Erdo_CRAGuard_Check_Third_Party_Consent',
+		'Erdo_CRAGuard_Check_Cookies_Before_Consent',
 		'Erdo_CRAGuard_Check_Form_Consent',
+		'Erdo_CRAGuard_Check_Privacy_Requests',
+		// Accessibility (EAA).
+		'Erdo_CRAGuard_Check_A11y_Page_Basics',
+		'Erdo_CRAGuard_Check_A11y_Content',
+		'Erdo_CRAGuard_Check_A11y_Statement',
+		// Consumer law / e-commerce.
+		'Erdo_CRAGuard_Check_Withdrawal_Function',
+		'Erdo_CRAGuard_Check_Shop_Legal_Pages',
+		'Erdo_CRAGuard_Check_Price_Display',
+		// AI Act.
+		'Erdo_CRAGuard_Check_Ai_Transparency',
 		// NIS2.
 		'Erdo_CRAGuard_Check_Backups',
 		'Erdo_CRAGuard_Check_Activity_Log',
+		'Erdo_CRAGuard_Check_Nis2_Measures',
+		// CRA (software makers).
+		'Erdo_CRAGuard_Check_Security_Txt',
+		'Erdo_CRAGuard_Check_Product_Dependencies',
+		'Erdo_CRAGuard_Check_Cra_Measures',
 	);
 
 	/**
@@ -118,8 +136,11 @@ class Erdo_CRAGuard_Check_Registry {
 		$frameworks = array(
 			'security' => __( 'Security & Vulnerabilities', 'erdo-cra-compliance' ),
 			'gdpr'     => __( 'GDPR / Privacy', 'erdo-cra-compliance' ),
+			'eaa'      => __( 'Accessibility (EAA)', 'erdo-cra-compliance' ),
+			'consumer' => __( 'Consumer Law / E-commerce', 'erdo-cra-compliance' ),
+			'ai_act'   => __( 'AI Act Transparency', 'erdo-cra-compliance' ),
 			'nis2'     => __( 'NIS2', 'erdo-cra-compliance' ),
-			'cra'      => __( 'CRA Developer Toolkit', 'erdo-cra-compliance' ),
+			'cra'      => __( 'CRA (Software Makers)', 'erdo-cra-compliance' ),
 		);
 
 		/**

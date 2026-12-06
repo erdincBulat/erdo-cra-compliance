@@ -68,6 +68,9 @@ class Erdo_CRAGuard_Plugin {
 		$settings   = new Erdo_CRAGuard_Admin_Settings();
 		$ajax       = new Erdo_CRAGuard_Admin_Ajax();
 
+		// v2 setup wizard (applicability questions, self-declarations, products).
+		( new Erdo_CRAGuard_Admin_Setup() )->register();
+
 		// Admin assets.
 		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_styles' ) );
 		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_scripts' ) );
