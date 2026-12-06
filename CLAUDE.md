@@ -37,8 +37,10 @@ composer lint-fix             # phpcbf --standard=phpcs.xml.dist .  (auto-fixes 
 php -l path/to/file.php       # quick syntax check for a single changed file
 ```
 
-There is no automated test suite (no PHPUnit). Verification is manual: activate the plugin,
-run a scan, exercise the changed admin screen/AJAX action in the browser.
+There is no automated test suite yet (PHPUnit is planned for v2 stage 5). Verify for real on the
+Studio site: `studio wp erdo-craguard check|findings|score|profile|ai …` (PowerShell), throwaway
+`studio wp eval-file` scripts for edge cases, `studio wp plugin check erdo-cra-compliance`, and the
+changed admin screen in the browser. Clean up test data and fixture files afterwards.
 
 ---
 
@@ -107,7 +109,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 - Class prefix: `Erdo_CRAGuard_` (e.g. `Erdo_CRAGuard_Plugin_Scanner`)
 - Hook prefix: `erdo_craguard_` (e.g. `erdo_craguard_daily_scan`)
 - Option prefix: `erdo_craguard_` (e.g. `erdo_craguard_settings`)
-- DB table: `{prefix}erdo_craguard_scan_results`
+- DB tables: `{prefix}erdo_craguard_findings` (v2), `{prefix}erdo_craguard_scan_results` (v1)
 - REST namespace: `erdo-craguard/v1`
 - Text domain: `erdo-cra-compliance` (plugin slug; internal PHP identifiers keep `erdo_craguard_` prefix)
 - Autoloader maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php` in includes/, admin/, modules/*/, cron/, rest-api/
@@ -189,8 +191,8 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 - **Cron** (`cron/class-scan-scheduler.php`): schedules the automatic scan; must stay consistent
   with the AJAX manual-scan path on locking (both write the same transient) to avoid the two
   triggering concurrently.
-- **REST API** (`rest-api/class-rest-controller.php`): namespace `erdo-craguard/v1`, currently
-  exposes the SBOM endpoint.
+- **REST API** (`rest-api/`): namespace `erdo-craguard/v1` — the v1 SBOM/scan endpoints
+  (`class-rest-controller.php`) and the admin-only AI endpoints (`class-rest-ai.php`).
 - **Naming discipline matters here**: WordPress.org's plugin review explicitly checks for
   non-prefixed globals (functions, classes, options, `define()`s, and JS objects from
   `wp_localize_script`). Everything — PHP and JS — must read as `erdo_craguard_*` /
@@ -261,7 +263,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 ## Plugin Constants
 
 ```php
-ERDO_CRAGUARD_VERSION  // '1.0.0'
+ERDO_CRAGUARD_VERSION  // '1.0.1' (bump to 2.0.0 only at the v2 release)
 ERDO_CRAGUARD_FILE     // __FILE__ of main plugin file
 ERDO_CRAGUARD_PATH     // plugin_dir_path()
 ERDO_CRAGUARD_URL      // plugin_dir_url()
@@ -273,15 +275,20 @@ ERDO_CRAGUARD_MIN_PHP  // '7.4'
 
 ## Settings Option Key
 
-All settings stored under a single array option: `erdo_craguard_settings`
-
-Default structure:
+Main settings live in one array option, `erdo_craguard_settings`:
 ```php
 [
-    'scan_frequency'    => 'daily',        // 'daily' | 'weekly' | 'manual'
-    'active_frameworks' => ['cra', 'gdpr', 'nis2'],
-    'patchstack_key'    => '',             // encrypted
-    'notify_email'      => '',
-    'notify_on_high'    => true,
+    'scan_frequency'      => 'daily',  // 'daily' | 'weekly' | 'manual'
+    'active_frameworks'   => [...],    // v1 only — ignored by v2 (Site_Profile decides)
+    'patchstack_key'      => '',       // Erdo_CRAGuard_Secrets::encrypt() ('erdo1:' prefix)
+    'notify_email'        => '',
+    'notify_on_high'      => true,     // v2: e-mails new critical/high findings
+    'use_wpvulnerability' => true,     // keyless vulnerability database
 ]
 ```
+Other v2 options (all removed by uninstall.php's prefix delete):
+`erdo_craguard_profile` (setup answers), `erdo_craguard_attestations` (self-declared measures),
+`erdo_craguard_products` (user's own plugins/themes for CRA), `erdo_craguard_ai` (AI settings,
+encrypted keys, consent), `erdo_craguard_check_status`, `erdo_craguard_scan_job`,
+`erdo_craguard_engine_last_run`, `erdo_craguard_ai_usage`, `erdo_craguard_ai_summary`,
+`erdo_craguard_db_version` (schema, currently 2.1).

@@ -5,6 +5,69 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased] — 2.0.0 "Erdo EU Compliance" (in development on the `v2` branch)
+
+Repositioned from a CRA-only panel to an EU compliance auditor. Ships as one
+release; stages 1–4 of 5 are done (see `plan-v2.md`). The v1 admin screens
+still run on the v1 scanners until the v2 interface (stage 5) replaces them.
+
+### Added
+- Check engine: one class per check (`modules/checks/`), registry with an
+  `erdo_craguard_check_classes` filter, findings table with open / resolved /
+  dismissed tracking, "not checked" instead of false passes, transparent
+  per-framework scores that list every deduction
+- Setup wizard (Setup screen, `wp erdo-craguard profile`) that decides which
+  rules apply: security, GDPR, EAA, consumer law, AI Act, NIS2, CRA
+- Security: keyless WPVulnerability lookups (Patchstack first if a key is
+  set), WordPress core / plugin / theme updates, PHP support, hardening,
+  admin accounts, and checks over HTTP — security headers, HTTPS redirect,
+  exposed files (`.env`, `.git`, config backups, `debug.log`, listings),
+  XML-RPC, user enumeration
+- GDPR: services loaded before consent (also with a consent tool active),
+  cookies before consent, privacy policy link and service disclosure,
+  overdue data subject requests, forms without a privacy notice
+- Accessibility (EAA, basic automated checks): language, title, zoom,
+  autoplay, alt text, link/button/field names, headings, accessibility
+  statement, overlay widgets
+- Consumer law: withdrawal function (Directive 2023/2673), legal pages,
+  stale EU ODR links, VAT-inclusive prices
+- AI Act Art. 50, NIS2 and CRA measures as self-declarations; CRA
+  `security.txt` check and OSV.dev scan of dependencies shipped in your own
+  plugins/themes
+- Optional AI assistant with your own provider (WordPress AI Client,
+  Anthropic, OpenAI, OpenAI-compatible, Gemini): explain findings, Q&A,
+  document drafts, executive summary, translation — off by default, with
+  consent, redaction of personal data, preview, daily limit and cache
+- Background scan queue, e-mail notifications for new critical/high
+  findings, extension hooks for add-ons, WP-CLI `check`, `findings`,
+  `dismiss`, `score`, `profile`, `ai`, REST `erdo-craguard/v1/ai/*`
+- Translatable strings (text domain `erdo-cra-compliance`)
+
+### Fixed
+- Patchstack integration used a non-existent endpoint and header and treated
+  failures as "no vulnerabilities"
+- Closed WordPress.org plugins were never detected (the API answers 404 with
+  a body)
+- The auto-update check reported "enabled" when nothing auto-updated
+- Wrong plugin slugs meant several security, 2FA, backup and activity-log
+  plugins were never recognised; 2FA now checks that administrators enrolled
+- CRA dates and duties were partly wrong ("VDP mandatory from September
+  2026", "monthly updates", final report "14 days after discovery"); all
+  dates now come from one calendar verified against EUR-Lex
+- The e-mail notification setting never sent anything
+- Uninstall left several options and transients behind
+
+### Security
+- API keys are encrypted with libsodium (previously base64); existing keys
+  are migrated automatically
+
+### Changed
+- The v1 "active frameworks" setting no longer decides what is checked; the
+  setup wizard does. CRA duties are presented as software-maker duties, not
+  website-owner duties.
+
+---
+
 ## [1.0.1] — 2026-08-27
 
 ### Fixed
