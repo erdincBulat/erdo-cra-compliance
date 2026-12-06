@@ -34,7 +34,23 @@ class Erdo_CRAGuard_Secrets {
 	 * @var array<string, string>
 	 */
 	const CONSTANTS = array(
-		'patchstack_key' => 'ERDO_CRAGUARD_PATCHSTACK_KEY',
+		'patchstack_key'       => 'ERDO_CRAGUARD_PATCHSTACK_KEY',
+		'ai_anthropic_key'     => 'ERDO_CRAGUARD_ANTHROPIC_KEY',
+		'ai_openai_key'        => 'ERDO_CRAGUARD_OPENAI_KEY',
+		'ai_gemini_key'        => 'ERDO_CRAGUARD_GEMINI_KEY',
+		'ai_openai_compat_key' => 'ERDO_CRAGUARD_OPENAI_COMPAT_KEY',
+	);
+
+	/**
+	 * Option each secret is stored in (default: erdo_craguard_settings).
+	 *
+	 * @var array<string, string>
+	 */
+	const OPTIONS = array(
+		'ai_anthropic_key'     => 'erdo_craguard_ai',
+		'ai_openai_key'        => 'erdo_craguard_ai',
+		'ai_gemini_key'        => 'erdo_craguard_ai',
+		'ai_openai_compat_key' => 'erdo_craguard_ai',
 	);
 
 	/**
@@ -49,8 +65,9 @@ class Erdo_CRAGuard_Secrets {
 			return $constant;
 		}
 
-		$settings = get_option( 'erdo_craguard_settings', array() );
-		$stored   = isset( $settings[ $name ] ) ? (string) $settings[ $name ] : '';
+		$option   = isset( self::OPTIONS[ $name ] ) ? self::OPTIONS[ $name ] : 'erdo_craguard_settings';
+		$settings = get_option( $option, array() );
+		$stored   = is_array( $settings ) && isset( $settings[ $name ] ) ? (string) $settings[ $name ] : '';
 
 		return self::decrypt( $stored );
 	}

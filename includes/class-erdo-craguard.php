@@ -71,6 +71,9 @@ class Erdo_CRAGuard_Plugin {
 		// v2 setup wizard (applicability questions, self-declarations, products).
 		( new Erdo_CRAGuard_Admin_Setup() )->register();
 
+		// Optional AI assistant settings (own option, own consent).
+		( new Erdo_CRAGuard_Admin_Ai_Settings() )->register();
+
 		// Admin assets.
 		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_styles' ) );
 		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_scripts' ) );
@@ -114,6 +117,9 @@ class Erdo_CRAGuard_Plugin {
 	private function define_rest_hooks() {
 		$rest = new Erdo_CRAGuard_Rest_Controller();
 		add_action( 'rest_api_init', array( $rest, 'register_routes' ) );
+
+		$rest_ai = new Erdo_CRAGuard_Rest_Ai();
+		add_action( 'rest_api_init', array( $rest_ai, 'register_routes' ) );
 	}
 
 	/**

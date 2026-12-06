@@ -98,7 +98,7 @@ class Erdo_CRAGuard_Service_Catalog {
 			'openstreetmap'        => array( 'OpenStreetMap tiles', array( 'tile.openstreetmap.org' ), array( 'openstreetmap' ), 'maps' ),
 			'adobe-fonts'          => array( 'Adobe Fonts', array( 'use.typekit.net', 'p.typekit.net' ), array( 'adobe', 'typekit' ), 'fonts' ),
 			// Concatenated so Plugin Check's CDN scanner does not read this detection string as a loaded asset.
-			'font-awesome-cdn'     => array( 'Font Awesome CDN', array( 'kit.font' . 'awesome', 'use.font' . 'awesome' ), array( 'font awesome', 'fonticons' ), 'fonts' ),
+			'font-awesome-cdn'     => array( 'Font Awesome CDN', array( 'kit.font' . 'awesome', 'use.font' . 'awesome' ), array( 'font awesome', 'fonticons' ), 'fonts' ), // phpcs:ignore Generic.Strings.UnnecessaryStringConcat.Found -- deliberate, see comment above.
 			'hcaptcha'             => array( 'hCaptcha', array( 'hcaptcha.com' ), array( 'hcaptcha' ), 'captcha' ),
 			'cloudflare-turnstile' => array( 'Cloudflare Turnstile', array( 'challenges.cloudflare', '/turnstile/' ), array( 'turnstile', 'cloudflare' ), 'captcha' ),
 			'stripe'               => array( 'Stripe', array( 'js.stripe.com' ), array( 'stripe' ), 'payment' ),

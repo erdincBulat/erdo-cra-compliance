@@ -173,6 +173,15 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   `type="text/plain"`, `data-src` — counts as blocked; inline code counts only if it loads/calls).
 - Every catalogue slug (AI plugins, overlays, security/backup/log plugins) must be checked against
   the WP.org API before it is added — v1 shipped several wrong slugs.
+- **AI layer** (`modules/ai/`, optional, off by default): providers `Erdo_CRAGuard_Ai_Provider_*`
+  (WP 7.0+ core `wp_ai_client_prompt()`, Anthropic Messages API `anthropic-version: 2026-10-21` with
+  default model `claude-opus-5-5`, OpenAI / OpenAI-compatible Chat Completions, Gemini). Raw HTTP via
+  `wp_remote_*` on purpose (PHP 7.4 floor, WP.org HTTP rule) — no vendor SDKs. Every call goes through
+  `Erdo_CRAGuard_Ai_Service` (admin-only, enabled + per-provider consent, `Erdo_CRAGuard_Ai_Redactor`,
+  daily limit refunded on failure, 7-day cache); prompts live in `Erdo_CRAGuard_Ai_Prompts`. Never send
+  post/page content, user lists or contact details; documents use [PLACEHOLDERS]. Settings: option
+  `erdo_craguard_ai` (section added via `erdo_craguard_settings_sections`). REST `erdo-craguard/v1/ai/*`,
+  WP-CLI `wp erdo-craguard ai`. Test providers only with bogus keys and non-site text.
 - **Loopback checks** use `Erdo_CRAGuard_Loopback`. A failed request (WP_Error) is never a pass:
   return `not_checked` or an info finding. Studio's PHP server is slow — test with the
   `erdo_craguard_loopback_timeout` filter raised, and `studio site start/stop` (WP may auto-update

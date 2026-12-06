@@ -178,6 +178,152 @@ class Erdo_CRAGuard_CLI_Command {
 	}
 
 	/**
+	 * Use the optional AI features.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : status | models | configure | preview | run
+	 *
+	 * [--feature=<feature>]
+	 * : For preview/run: explain, assistant, draft, summary, translate.
+	 *
+	 * [--finding=<id>]
+	 * : Finding id (explain).
+	 *
+	 * [--question=<text>]
+	 * : Question (assistant).
+	 *
+	 * [--type=<type>]
+	 * : Document type (draft): privacy_services, accessibility_statement, ai_transparency, vdp, incident_early_warning.
+	 *
+	 * [--text=<text>]
+	 * : Text to translate, or the description for an incident draft.
+	 *
+	 * [--language=<language>]
+	 * : Target language (translate).
+	 *
+	 * [--provider=<provider>]
+	 * : configure: wp_core, anthropic, openai, gemini, openai_compat.
+	 *
+	 * [--model=<model>]
+	 * : configure: model id.
+	 *
+	 * [--key=<key>]
+	 * : configure: API key (stored encrypted). Prefer the ERDO_CRAGUARD_*_KEY constants in wp-config.php.
+	 *
+	 * [--base-url=<url>]
+	 * : configure: OpenAI-compatible endpoint.
+	 *
+	 * [--enable]
+	 * : configure: turn AI features on.
+	 *
+	 * [--consent]
+	 * : configure: confirm that the data described in the settings may be sent to the provider.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp erdo-craguard ai status
+	 *     wp erdo-craguard ai configure --provider=anthropic --enable --consent
+	 *     wp erdo-craguard ai preview --feature=explain --finding=12
+	 *     wp erdo-craguard ai run --feature=draft --type=accessibility_statement
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function ai( $args, $assoc_args ) {
+		$action = isset( $args[0] ) ? $args[0] : 'status';
+
+		if ( 'status' === $action ) {
+			$settings  = Erdo_CRAGuard_Ai_Settings::get();
+			$provider  = Erdo_CRAGuard_Ai_Settings::provider();
+			$available = Erdo_CRAGuard_Ai_Service::availability();
+			$usage     = Erdo_CRAGuard_Ai_Service::usage();
+			WP_CLI::log( 'Enabled:   ' . ( $settings['enabled'] ? 'yes' : 'no' ) );
+			WP_CLI::log( 'Provider:  ' . ( $provider ? $provider->get_label() : '-' ) . ( '' !== $settings['model'] ? ' / ' . $settings['model'] : '' ) );
+			WP_CLI::log( 'Consent:   ' . ( Erdo_CRAGuard_Ai_Settings::has_consent( $settings ) ? 'given' : 'not given' ) );
+			WP_CLI::log( 'Usage:     ' . $usage['used'] . ' / ' . $usage['limit'] . ' today' );
+			WP_CLI::log( 'Status:    ' . ( true === $available ? 'ready' : $available ) );
+			return;
+		}
+
+		if ( 'configure' === $action ) {
+			$input = array_merge( Erdo_CRAGuard_Ai_Settings::get(), array( 'enabled' => ! empty( $assoc_args['enable'] ) || ! empty( Erdo_CRAGuard_Ai_Settings::get()['enabled'] ) ) );
+			foreach ( array(
+				'provider' => 'provider',
+				'model'    => 'model',
+				'base-url' => 'base_url',
+				'key'      => 'api_key',
+			) as $flag => $key ) {
+				if ( isset( $assoc_args[ $flag ] ) ) {
+					$input[ $key ] = $assoc_args[ $flag ];
+				}
+			}
+			unset( $input['consent'] );
+			if ( ! empty( $assoc_args['consent'] ) ) {
+				$input['consent'] = true;
+			} elseif ( Erdo_CRAGuard_Ai_Settings::has_consent() ) {
+				$input['consent'] = Erdo_CRAGuard_Ai_Settings::get()['consent'];
+			}
+			Erdo_CRAGuard_Ai_Settings::save( $input );
+			WP_CLI::success( 'AI settings saved.' );
+			$this->ai( array( 'status' ), array() );
+			return;
+		}
+
+		if ( 'models' === $action ) {
+			$provider = Erdo_CRAGuard_Ai_Settings::provider();
+			$models   = $provider ? $provider->list_models() : new WP_Error( 'none', 'No provider selected.' );
+			if ( is_wp_error( $models ) ) {
+				WP_CLI::error( $models->get_error_message() );
+			}
+			foreach ( $models as $model ) {
+				WP_CLI::log( $model );
+			}
+			return;
+		}
+
+		if ( ! in_array( $action, array( 'preview', 'run' ), true ) ) {
+			WP_CLI::error( 'Unknown action. Use status, models, configure, preview or run.' );
+		}
+
+		$feature = isset( $assoc_args['feature'] ) ? $assoc_args['feature'] : '';
+		$fargs   = array_filter(
+			array(
+				'finding_id'  => isset( $assoc_args['finding'] ) ? (int) $assoc_args['finding'] : null,
+				'question'    => isset( $assoc_args['question'] ) ? $assoc_args['question'] : null,
+				'type'        => isset( $assoc_args['type'] ) ? $assoc_args['type'] : null,
+				'text'        => isset( $assoc_args['text'] ) ? $assoc_args['text'] : null,
+				'description' => isset( $assoc_args['text'] ) ? $assoc_args['text'] : null,
+				'language'    => isset( $assoc_args['language'] ) ? $assoc_args['language'] : null,
+			),
+			function ( $v ) {
+				return null !== $v;
+			}
+		);
+
+		$result = 'preview' === $action
+			? Erdo_CRAGuard_Ai_Service::preview( $feature, $fargs )
+			: Erdo_CRAGuard_Ai_Service::run( $feature, $fargs );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+
+		if ( 'preview' === $action ) {
+			WP_CLI::log( '--- Recipient: ' . $result['destination'] );
+			WP_CLI::log( '--- System instruction ---' );
+			WP_CLI::log( $result['system'] );
+			WP_CLI::log( '--- Message ---' );
+			WP_CLI::log( $result['user'] );
+			return;
+		}
+
+		WP_CLI::log( $result['text'] );
+		WP_CLI::log( '' );
+		WP_CLI::log( '[' . $result['notice'] . ( $result['cached'] ? ' Cached.' : '' ) . ( $result['truncated'] ? ' Output was cut off at the length limit.' : '' ) . ']' );
+	}
+
+	/**
 	 * Run the v2 compliance checks and show each check's outcome.
 	 *
 	 * ## OPTIONS
