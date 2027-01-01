@@ -1,4 +1,4 @@
-# Contributing to Erdo CRA Compliance
+# Contributing to Erdo EU Compliance
 
 Thanks for taking the time to contribute! This repository mirrors the plugin distributed on [WordPress.org](https://wordpress.org/plugins/erdo-cra-compliance/).
 
@@ -25,10 +25,11 @@ Open a feature request issue describing the problem you're trying to solve (not 
 
 ## Code conventions
 
-- **PHP**: follow [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/) (`composer lint` / `composer lint-fix`). New classes go in `includes/`, `admin/`, or `modules/{scanner,patchstack,reports,ai}/` as `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php` (autoloaded by naming convention, see `erdo_craguard_autoload()` in the main plugin file).
-- **Security**: any new endpoint must follow the patterns already in use — `check_admin_referer()`/`check_ajax_referer()` + capability checks, `$wpdb->prepare()` for all raw queries, and `sanitize_text_field( wp_unslash( ... ) )` (or a more specific sanitizer) on all superglobal access.
+- **PHP**: follow [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/) (`composer lint` / `composer lint-fix`). New classes go in `includes/`, `admin/`, or `modules/{checks,vulnerabilities,patchstack,reports,ai}/` as `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php` (autoloaded by naming convention, see `erdo_craguard_autoload()` in the main plugin file).
+- **Security**: any new endpoint must follow the patterns already in use — a REST route with a capability in its `permission_callback`, or `check_admin_referer()` + `current_user_can()` for plain forms, `$wpdb->prepare()` for all raw queries, and `sanitize_text_field( wp_unslash( ... ) )` (or a more specific sanitizer) on all superglobal access.
 - **External requests**: any new outbound HTTP call must be documented in the README's "External services" section and in the WordPress.org `readme.txt`, and must be opt-in if it sends anything beyond plugin/theme slugs.
-- **Scanners**: new CRA/GDPR/NIS2 checks live in `modules/scanner/` and should return a LOW/MEDIUM/HIGH rating with a specific, actionable reason — not just a pass/fail flag.
+- **Checks**: one check is one class in `modules/checks/`, extending `Erdo_CRAGuard_Check` and listed in `Erdo_CRAGuard_Check_Registry`. Say what was found, cite the legal article and explain the fix. Return `not_checked()` when something can't be verified, never a pass.
+- **Tests**: `php tests/install-wp.php` once, then `composer test`. Add a test for every bug you fix.
 
 ## Security issues
 

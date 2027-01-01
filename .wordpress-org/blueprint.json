@@ -1,9 +1,9 @@
 {
 	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
 	"meta": {
-		"title": "Erdo CRA Compliance",
+		"title": "Erdo EU Compliance",
 		"author": "erdincbulat",
-		"description": "Try Erdo CRA Compliance instantly: scan a site for CRA/GDPR/NIS2 risk and generate a VDP, SBOM, and security.txt, no install required."
+		"description": "Try Erdo EU Compliance: see which EU rules apply to a site, scan it and get a list of what to fix first. No install required."
 	},
 	"landingPage": "/wp-admin/admin.php?page=erdo-craguard",
 	"preferredVersions": {

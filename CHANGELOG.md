@@ -8,10 +8,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased] — 2.0.0 "Erdo EU Compliance" (in development on the `v2` branch)
 
 Repositioned from a CRA-only panel to an EU compliance auditor. Ships as one
-release; stages 1–4 of 5 are done (see `plan-v2.md`). The v1 admin screens
-still run on the v1 scanners until the v2 interface (stage 5) replaces them.
+release (see `plan-v2.md`). The version number is raised at release time.
 
 ### Added
+- New admin screens: Overview (what to fix first, scores, dates), Findings
+  (filters, details, dismissal with reason, CSV, every check with its points),
+  Documents, Incidents, Setup, Settings. No jQuery, no build step, usable by
+  keyboard and on phones
+- Consumer law: EU legal guarantee notice (Directive (EU) 2024/825),
+  manufacturer details on product pages (GPSR), WooCommerce's own withdrawal form
+- Dates for every framework, including the product liability directive and the
+  AI Act amendment (Regulation (EU) 2026/1744)
+- Incident tracker with CRA Art. 14 and NIS2 Art. 23 deadlines
+- White-label PDF report built from the v2 findings
+- Abilities: `get-findings`; REST: `/findings`, `/findings/status`, `/scan`, `/document/{type}`
+- PHPUnit tests against a throwaway WordPress, run in CI on PHP 7.4–8.5
 - Check engine: one class per check (`modules/checks/`), registry with an
   `erdo_craguard_check_classes` filter, findings table with open / resolved /
   dismissed tracking, "not checked" instead of false passes, transparent
@@ -55,13 +66,29 @@ still run on the v1 scanners until the v2 interface (stage 5) replaces them.
   2026", "monthly updates", final report "14 days after discovery"); all
   dates now come from one calendar verified against EUR-Lex
 - The e-mail notification setting never sent anything
+- Abilities were never registered: core refuses a category without a
+  description (present since 1.0.1)
+- The declaration of conformity cited the wrong CRA articles and covered GDPR
+  and NIS2, which have none; it now follows CRA Annex V. The disclosure policy
+  and security.txt no longer link to pages that don't exist
+- One unreachable service or one crashing check could stall a scan: lookups
+  continue across steps, stop after three failures in a row, and a check that
+  crashes twice is reported as "not checked"
+- Scans never finished on sites without WP-Cron
 - Uninstall left several options and transients behind
 
 ### Security
 - API keys are encrypted with libsodium (previously base64); existing keys
   are migrated automatically
 
+### Removed
+- v1 scanners, screens, admin-ajax handlers and the `erdo_craguard_scan_results`
+  table (schema 2.2); the old score history, which used another formula
+- A database write on every public page view
+
 ### Changed
+- Score: all medium findings together deduct at most 30 points, all low ones 12
+- Plugin name: "Erdo EU Compliance"; tested up to WordPress 7.2
 - The v1 "active frameworks" setting no longer decides what is checked; the
   setup wizard does. CRA duties are presented as software-maker duties, not
   website-owner duties.

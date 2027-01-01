@@ -37,8 +37,13 @@ composer lint-fix             # phpcbf --standard=phpcs.xml.dist .  (auto-fixes 
 php -l path/to/file.php       # quick syntax check for a single changed file
 ```
 
-There is no automated test suite yet (PHPUnit is planned for v2 stage 5). Verify for real on the
-Studio site: `studio wp erdo-craguard check|findings|score|profile|ai …` (PowerShell), throwaway
+```bash
+php tests/install-wp.php      # once: throwaway WordPress + SQLite in the temp folder (never an existing site)
+composer test                 # PHPUnit, about 3 seconds
+```
+
+Tests live in `tests/phpunit/`; they block all network access (`$this->http()` answers requests).
+Also verify for real on the Studio site: `studio wp erdo-craguard check|findings|score|profile|ai …` (PowerShell), throwaway
 `studio wp eval-file` scripts for edge cases, `studio wp plugin check erdo-cra-compliance`, and the
 changed admin screen in the browser. Clean up test data and fixture files afterwards.
 
@@ -98,7 +103,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 ## Stack
 
 - PHP 7.4+ (minimum WordPress requirement)
-- WordPress 6.5+ (tested up to 7.1)
+- WordPress 6.5+ (tested up to 7.2)
 - Composer dependency: `setasign/fpdf ^1.8`
 - WordPress Coding Standards (WPCS)
 
@@ -109,7 +114,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 - Class prefix: `Erdo_CRAGuard_` (e.g. `Erdo_CRAGuard_Plugin_Scanner`)
 - Hook prefix: `erdo_craguard_` (e.g. `erdo_craguard_daily_scan`)
 - Option prefix: `erdo_craguard_` (e.g. `erdo_craguard_settings`)
-- DB tables: `{prefix}erdo_craguard_findings` (v2), `{prefix}erdo_craguard_scan_results` (v1)
+- DB table: `{prefix}erdo_craguard_findings`
 - REST namespace: `erdo-craguard/v1`
 - Text domain: `erdo-cra-compliance` (plugin slug; internal PHP identifiers keep `erdo_craguard_` prefix)
 - Autoloader maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php` in includes/, admin/, modules/*/, cron/, rest-api/
@@ -120,40 +125,41 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 
 - **Bootstrap** (`erdo-cra-compliance.php`): defines constants, registers a PSR-4-ish autoloader
   (`erdo_craguard_autoload`) that maps `Erdo_CRAGuard_Foo_Bar` → `class-foo-bar.php`, searched in
-  order across `includes/`, `admin/`, `modules/checks/`, `modules/scanner/`, `modules/patchstack/`, `modules/reports/`,
+  order across `includes/`, `admin/`, `modules/checks/`, `modules/vulnerabilities/`, `modules/patchstack/`, `modules/reports/`,
   `modules/ai/`, `cron/`, `rest-api/`. Activation/deactivation hooks are registered at top-level
   (not inside other hooks), then everything else boots on `plugins_loaded` via
   `Erdo_CRAGuard_Plugin::run()` in `includes/class-erdo-craguard.php`.
-- **Admin layer** (`admin/`): `class-admin.php` enqueues assets and does the single
-  `wp_localize_script()` call (object name `erdo_craguard`, carries `ajaxUrl`, all nonces, and
-  i18n strings for the JS). `class-admin-menu.php` registers the menu pages; `class-admin-ajax.php`
-  holds every `wp_ajax_*` handler — each one does `check_ajax_referer()` + `current_user_can()`
-  before anything else, then delegates to a module class.
-- **Modules** (`modules/`): the actual feature logic, kept separate from the WordPress glue —
-  `scanner/` (CRA plugin risk scan, GDPR third-party-script scan, NIS2 site-posture scan),
-  `patchstack/` (CVE lookups via Patchstack's API), `reports/` (PDF via FPDF, VDP/SBOM/security.txt
-  generators), `ai/` (optional, WP 7.0 AI Client). Long-running scans use a timestamp-based
-  transient lock (`erdo_craguard_scan_running`) so a stale lock from a crashed/timed-out request
-  can be detected and overridden rather than wedging all future scans.
-- **v2 check engine** (`includes/`, `modules/checks/`) — replaces the v1 scanners stage by stage
-  (plan: `../plan-v2.md`). One check = one `Erdo_CRAGuard_Check` subclass in `modules/checks/`
+- **Admin layer** (`admin/`): `class-admin-menu.php` registers the screens (partials in `admin/partials/`),
+  `class-admin.php` enqueues the one stylesheet and script and does the single `wp_localize_script()` call
+  (`erdo_craguard`), `class-admin-view.php` holds shared markup (severity, header, dialogs),
+  `class-admin-actions.php` the plain forms and downloads (admin-post.php, each with capability + nonce).
+  What JavaScript needs goes through REST (`wp.apiFetch`), not admin-ajax. Finding details are rendered
+  server-side into `<template>` elements and shown in a `<dialog>`; `assets/js/admin.js` inserts text only
+  with `textContent`/`value`. No web fonts and no EU emblem (it would suggest official approval).
+- **Modules** (`modules/`): `checks/`, `vulnerabilities/` and `patchstack/` (lookups), `reports/` (PDF via
+  FPDF, VDP/SBOM/security.txt/declaration templates), `ai/` (optional).
+- **Incidents** (`Erdo_CRAGuard_Incidents`): only what the user records; a vulnerable plugin on the site is
+  not a reportable incident of the site owner.
+- **Check engine** (`includes/`, `modules/checks/`; plan: `../plan-v2.md`). One check = one `Erdo_CRAGuard_Check` subclass in `modules/checks/`
   (`get_id()` = `"{framework}.{name}"`, never renamed once released). `Erdo_CRAGuard_Check_Registry`
   lists them (extensions add more via the `erdo_craguard_check_classes` filter);
   `Erdo_CRAGuard_Scan_Engine` runs them and `Erdo_CRAGuard_Findings_Store` reconciles results into
   `{prefix}erdo_craguard_findings` (open / resolved / dismissed, keyed by check_id + subject).
   A check that can't verify something returns `Check_Result::not_checked()` — never a pass.
   `Erdo_CRAGuard_Scorer` gives a per-framework score with every deduction listed.
-  `Erdo_CRAGuard_Scan_Runner` runs both the v1 scanners (still read by the v1 admin screens) and
-  the engine until the v2 UI lands. WP-CLI: `wp erdo-craguard check|findings|dismiss|score`.
+  WP-CLI: `wp erdo-craguard scan|status|check|findings|dismiss|score`.
 - **Scan queue** (`Erdo_CRAGuard_Scan_Queue`): full scans run as one job in short WP-Cron steps
   (`erdo_craguard_scan_step`, atomic `add_option` lock). `erdo_craguard_scan_completed` fires once
   per finished scan — `Erdo_CRAGuard_Notifier` emails new critical/high findings from it. WP-CLI
-  uses `Scan_Queue::run_now()`.
+  uses `Scan_Queue::run_now()`. A check that needs many outbound requests caches them in `prepare( $deadline )`,
+  which the queue repeats across steps; a check that crashes the request twice is recorded as "not checked".
+  Open admin screens call `Scan_Queue::poll()`, which also runs steps when WP-Cron doesn't.
 - **Secrets** (`Erdo_CRAGuard_Secrets`): API keys are sodium-secretbox encrypted with a key derived
   from the WP salts (`erdo1:` prefix); a wp-config constant (e.g. `ERDO_CRAGUARD_PATCHSTACK_KEY`)
   overrides. Never store or echo a key in plain text.
 - **Regulatory dates** live only in `Erdo_CRAGuard_Regulatory_Calendar`, each verified against
-  EUR-Lex with the article noted. Never hard-code a regulatory date or deadline in a template.
+  EUR-Lex with the article noted (if EUR-Lex answers 202, use
+  `https://publications.europa.eu/resource/celex/<CELEX>` with `Accept: text/html`). Never hard-code a regulatory date or deadline in a template.
 - **Patchstack**: `PSKey` header, `GET /product/{plugin|theme|wordpress}/{slug}/{version}` (spec:
   docs.patchstack.com/schemas/threat-intel-standard.yaml). A bogus key gets 403, not 401.
 - **Extension hooks** are listed in `includes/class-extensions.php`; add new ones there too.
@@ -188,11 +194,11 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   return `not_checked` or an info finding. Studio's PHP server is slow — test with the
   `erdo_craguard_loopback_timeout` filter raised, and `studio site start/stop` (WP may auto-update
   core while it runs).
-- **Cron** (`cron/class-scan-scheduler.php`): schedules the automatic scan; must stay consistent
-  with the AJAX manual-scan path on locking (both write the same transient) to avoid the two
-  triggering concurrently.
-- **REST API** (`rest-api/`): namespace `erdo-craguard/v1` — the v1 SBOM/scan endpoints
-  (`class-rest-controller.php`) and the admin-only AI endpoints (`class-rest-ai.php`).
+- **Cron** (`cron/class-scan-scheduler.php`): the daily/weekly event just calls `Scan_Queue::start()`.
+- **REST API** (`rest-api/`): namespace `erdo-craguard/v1`, routes listed in the class headers. Every route
+  needs a capability; `tests/phpunit/test-access.php` fails if one is open.
+- **Abilities** (`modules/ai/class-abilities.php`): core refuses a category without a description and then
+  silently drops its abilities — keep both.
 - **Naming discipline matters here**: WordPress.org's plugin review explicitly checks for
   non-prefixed globals (functions, classes, options, `define()`s, and JS objects from
   `wp_localize_script`). Everything — PHP and JS — must read as `erdo_craguard_*` /
@@ -237,8 +243,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 
 ## Database
 
-- Tables: `{prefix}erdo_craguard_findings` (v2) and `{prefix}erdo_craguard_scan_results` (v1, kept
-  until the v1 screens are replaced)
+- Table: `{prefix}erdo_craguard_findings` (schema 2.2 dropped the v1 table `erdo_craguard_scan_results`)
 - Create/upgrade with `dbDelta()` in `Erdo_CRAGuard_Schema::install()`; `Schema::maybe_upgrade()`
   runs on every load because activation hooks don't fire on in-place updates. Bump
   `Schema::VERSION` for any table change.
@@ -279,11 +284,13 @@ Main settings live in one array option, `erdo_craguard_settings`:
 ```php
 [
     'scan_frequency'      => 'daily',  // 'daily' | 'weekly' | 'manual'
-    'active_frameworks'   => [...],    // v1 only — ignored by v2 (Site_Profile decides)
     'patchstack_key'      => '',       // Erdo_CRAGuard_Secrets::encrypt() ('erdo1:' prefix)
     'notify_email'        => '',
     'notify_on_high'      => true,     // v2: e-mails new critical/high findings
     'use_wpvulnerability' => true,     // keyless vulnerability database
+    'report_name'         => '',       // white-label PDF: issuer, logo (attachment id), colour
+    'report_logo'         => 0,
+    'report_color'        => '#14233c',
 ]
 ```
 Other v2 options (all removed by uninstall.php's prefix delete):
@@ -291,4 +298,4 @@ Other v2 options (all removed by uninstall.php's prefix delete):
 `erdo_craguard_products` (user's own plugins/themes for CRA), `erdo_craguard_ai` (AI settings,
 encrypted keys, consent), `erdo_craguard_check_status`, `erdo_craguard_scan_job`,
 `erdo_craguard_engine_last_run`, `erdo_craguard_ai_usage`, `erdo_craguard_ai_summary`,
-`erdo_craguard_db_version` (schema, currently 2.1).
+`erdo_craguard_incidents`, `erdo_craguard_score_trend`, `erdo_craguard_db_version` (schema, currently 2.2).

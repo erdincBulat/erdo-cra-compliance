@@ -1,4 +1,4 @@
-# Security Policy — Erdo CRA Compliance
+# Security Policy — Erdo EU Compliance
 
 ## Supported Versions
 
@@ -8,11 +8,11 @@
 
 ## Reporting a Vulnerability
 
-We take security seriously. If you discover a vulnerability in Erdo CRA Compliance, please
+We take security seriously. If you discover a vulnerability in Erdo EU Compliance, please
 **do not** open a public GitHub issue.
 
 **Contact:** erdincbulat14@gmail.com  
-**Subject line:** `[SECURITY] Erdo CRA Compliance - <brief description>`
+**Subject line:** `[SECURITY] Erdo EU Compliance - <brief description>`
 
 ### What to include
 
@@ -56,4 +56,4 @@ Out of scope:
 
 ---
 
-*This policy is published in compliance with the EU Cyber Resilience Act (CRA) Vulnerability Disclosure Policy requirements (Article 14), effective from the CRA enforcement date.*
+*Coordinated vulnerability disclosure policy as described in the EU Cyber Resilience Act (Regulation (EU) 2024/2847), Annex I Part II(5) and (6).*

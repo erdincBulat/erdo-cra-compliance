@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="https://ps.w.org/erdo-cra-compliance/assets/banner-1544x500.png" alt="Erdo CRA Compliance" width="100%">
+  <img src="https://ps.w.org/erdo-cra-compliance/assets/banner-1544x500.png" alt="Erdo EU Compliance" width="100%">
 </p>
 
-<h1 align="center">Erdo CRA Compliance</h1>
+<h1 align="center">Erdo EU Compliance</h1>
 
 <p align="center">
-  EU Cyber Resilience Act (CRA), GDPR, and NIS2 compliance dashboard for WordPress — scan your site, score its risk, and generate the documents regulators will ask for.
+  See which EU rules apply to your WordPress site, what is missing and how to fix it: security, GDPR, accessibility (EAA), consumer law, AI Act, NIS2 and CRA.
 </p>
 
 <p align="center">
@@ -26,59 +26,27 @@
 
 ---
 
-Two EU deadlines apply to most WordPress sites and plugins: a **Vulnerability Disclosure Policy obligation on September 11, 2026**, and **full CRA compliance + CE marking on December 11, 2027** (penalties up to €15M or 2.5% of global turnover). Most site owners don't know where to start. **Erdo CRA Compliance** scans your site, tells you exactly where you stand against CRA, GDPR, and NIS2, and generates the documents you're expected to produce — a VDP, an SBOM, a `security.txt`, and a self-assessment checklist.
-
-## Screenshots
-
-| Compliance dashboard | Scan results |
-|---|---|
-| ![Compliance dashboard with score ring](https://ps.w.org/erdo-cra-compliance/assets/screenshot-1.png) | ![Scan results with CRA/GDPR/NIS2 filters](https://ps.w.org/erdo-cra-compliance/assets/screenshot-2.png) |
-
-| Developer tools | PDF report |
-|---|---|
-| ![VDP, SBOM, security.txt generators](https://ps.w.org/erdo-cra-compliance/assets/screenshot-3.png) | ![PDF compliance report](https://ps.w.org/erdo-cra-compliance/assets/screenshot-4.png) |
+Answer a few questions, press **Scan now**, and see which EU rules apply to your site, where you stand, and the three things to fix first. Every finding says what was found, why it matters with the legal article, and how to fix it. The scan changes nothing and adds nothing to your public pages.
 
 ## Features
 
-**Plugin Risk Scanner** — checks every active plugin against CRA readiness criteria: last updated, WordPress version lag, PHP requirements, support health, and closed/removed plugin detection. Each plugin gets a LOW/MEDIUM/HIGH rating with specific reasons.
+- **Applicability first** – setup questions decide which of seven rule sets apply; the others are shown as "does not apply", with the reason.
+- **37 checks** – known vulnerabilities without an API key, security headers, exposed files, two-factor login, trackers and cookies before consent, accessibility basics, withdrawal function, EU guarantee notice, product safety details, AI disclosure, and the duties of software makers under the CRA.
+- **Honest results** – what could not be checked is listed as such and never counted as passed. Every point of the score is explained.
+- **Findings** – filters, details, CSV export, dismissal with a recorded reason, e-mail for new critical and high findings.
+- **Documents** – white-label PDF report, CycloneDX SBOM, security.txt, disclosure policy, EU declaration of conformity (CRA Annex V).
+- **Incident deadlines** – 24 hours, 72 hours and final report under CRA Art. 14 and NIS2 Art. 23.
+- **Optional AI assistant** – off by default, with your own provider, a preview of what is sent, and personal data removed.
+- **For developers** – WP-CLI, REST API, WordPress Abilities API, filters to add checks (`includes/class-extensions.php`).
 
-**GDPR Scanner** — detects third-party scripts and external resource connections loading on your site (Google Analytics, Facebook Pixel, HubSpot, Intercom, and others) so you can audit consent and data-processing agreements.
-
-**NIS2 Scanner** — checks site-level security posture against NIS2 Article 21: HTTPS, MFA, backups, WAF, activity logging, and auto-updates.
-
-**Compliance Dashboard** — animated score ring, per-framework risk counts, a score trend chart across your scan history, and actionable guidance on one screen.
-
-**PDF Compliance Report** — a formatted, 5-section report with executive summary and prioritised recommendations, ready to hand to a client or auditor.
-
-**VDP Generator** — a ready-to-publish Vulnerability Disclosure Policy pre-filled with your site details, auto-served at `/.well-known/security.txt` (RFC 9116).
-
-**SBOM Generator** — a CycloneDX 1.5 JSON Software Bill of Materials covering WordPress core, active plugins, and the active theme.
-
-**Conformity Declaration Template** — a structured self-assessment checklist covering CRA Articles 10/11/14, GDPR Articles 25/32/30, and NIS2 Articles 21/23.
-
-**Optional Patchstack integration** — check installed plugins against known CVEs using your own Patchstack API key (opt-in, off by default).
-
-**WP-CLI support** — `wp erdo-craguard scan` and `wp erdo-craguard status` for running scans from CI/CD pipelines or deployment scripts, no wp-admin required.
-
-**WordPress Abilities API** — on WordPress 6.9+, exposes `get-compliance-status`, `run-scan`, and `get-sbom` as discoverable, permission-checked abilities, so AI agents and MCP adapters can query and act on compliance data through a standard interface. No-op on older WordPress.
-
-## Who is this for?
-
-- **WordPress site owners in the EU** — or anyone with EU users — who need to know what the CRA actually requires before the 2026/2027 deadlines
-- **Agencies and freelancers** — generate a client-ready compliance report and VDP/SBOM in minutes instead of piecing them together by hand
-- **Plugin and theme developers** — audit your own dependency stack for abandoned or vulnerable plugins before they become someone else's compliance problem
-
-## Requirements
-
-- WordPress 6.5+
-- PHP 7.4+
+It is a work aid, not legal advice.
 
 ## Installation
 
-1. Upload the `erdo-cra-compliance` folder to `/wp-content/plugins/`, or install directly from **Plugins → Add New** by searching "Erdo CRA Compliance"
+1. Upload the `erdo-cra-compliance` folder to `/wp-content/plugins/`, or install directly from **Plugins → Add New** by searching "Erdo EU Compliance"
 2. Activate the plugin through the **Plugins** screen
-3. Navigate to **CRA Compliance** in the WordPress admin sidebar
-4. Click **Run Scan** to perform your first compliance scan
+3. Open **EU Compliance → Setup** and answer the questions
+4. Go to **Overview** and press **Scan now**
 
 Full FAQ and changelog are on the [WordPress.org plugin page](https://wordpress.org/plugins/erdo-cra-compliance/).
 
@@ -94,14 +62,13 @@ Runs entirely in your browser, no server or account needed.
 composer install
 composer lint      # phpcs
 composer lint-fix  # phpcbf
+php tests/install-wp.php  # once: throwaway WordPress for the tests
+composer test
 ```
 
 ## External services
 
-- **WordPress.org Plugins API** (`api.wordpress.org/plugins/info/`) — queried during every scan to retrieve plugin metadata (last updated, tested WP version, PHP requirements). Only plugin slugs are sent, no user data. Responses are cached for 12 hours via WordPress transients.
-- **Patchstack Vulnerability Database** (optional, off by default) — if you enter your own Patchstack API key in Settings, the plugin checks installed plugin slugs/versions against known CVEs. Nothing is sent unless you configure this yourself.
-
-See the [WordPress.org privacy policy](https://wordpress.org/about/privacy/) and [Patchstack's privacy policy](https://patchstack.com/privacy-policy/).
+WordPress.org and WPVulnerability during scans (plugin and theme slugs only), and, only if you set them up, Patchstack, OSV.dev and an AI provider of your choice. What is sent, when and under which terms is listed in [readme.txt](readme.txt) under "External services".
 
 ## Contributing
 
