@@ -13,3 +13,5 @@ composer.lock
 .distignore
 .gitignore
 *.map
+phpunit.xml.dist
+.phpunit.result.cache

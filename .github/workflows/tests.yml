@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches: [master, v2]
+  pull_request:
+    branches: [master, v2]
+
+jobs:
+  phpunit:
+    name: PHPUnit (PHP ${{ matrix.php }}, WordPress ${{ matrix.wp }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '7.4', wp: '6.5' }
+          - { php: '8.3', wp: 'latest' }
+          - { php: '8.5', wp: 'latest' }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, zip, mbstring
+          coverage: none
+          tools: composer
+
+      - name: composer install
+        run: composer install --no-progress --prefer-dist
+
+      - name: Prepare a throwaway WordPress
+        run: php tests/install-wp.php ${{ matrix.wp }}
+
+      - name: PHPUnit
+        run: composer test
