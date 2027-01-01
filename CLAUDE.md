@@ -276,7 +276,7 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
 ## Plugin Constants
 
 ```php
-ERDO_CRAGUARD_VERSION  // '1.0.1' (bump to 2.0.0 only at the v2 release)
+ERDO_CRAGUARD_VERSION  // '2.0.0' (same as the plugin header and readme.txt "Stable tag")
 ERDO_CRAGUARD_FILE     // __FILE__ of main plugin file
 ERDO_CRAGUARD_PATH     // plugin_dir_path()
 ERDO_CRAGUARD_URL      // plugin_dir_url()

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Erdo EU Compliance — CRA, GDPR, NIS2, Accessibility (EAA) & AI Act Scanner
  * Description:       Shows which EU rules apply to your site, what is missing and how to fix it: security, GDPR, accessibility (EAA), consumer law, AI Act, NIS2 and the Cyber Resilience Act.
- * Version:           1.0.1
+ * Version:           2.0.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Erdinc Bulat
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin version constant.
-define( 'ERDO_CRAGUARD_VERSION', '1.0.1' );
+define( 'ERDO_CRAGUARD_VERSION', '2.0.0' );
 
 // Plugin root file path.
 define( 'ERDO_CRAGUARD_FILE', __FILE__ );

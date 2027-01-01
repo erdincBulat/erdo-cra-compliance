@@ -1,14 +1,13 @@
-# Changelog — Erdo CRA Compliance
+# Changelog — Erdo EU Compliance
 
 All notable changes are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased] — 2.0.0 "Erdo EU Compliance" (in development on the `v2` branch)
+## [2.0.0] — 2027-01-01 "Erdo EU Compliance"
 
-Repositioned from a CRA-only panel to an EU compliance auditor. Ships as one
-release (see `plan-v2.md`). The version number is raised at release time.
+Repositioned from a CRA-only panel to an EU compliance auditor.
 
 ### Added
 - New admin screens: Overview (what to fix first, scores, dates), Findings

@@ -19,7 +19,7 @@ Steps to reproduce the behavior:
 What you expected to happen instead.
 
 **Environment**
-- Plugin version: [e.g. 1.0.1]
+- Plugin version: [e.g. 2.0.0]
 - WordPress version: [e.g. 6.8]
 - PHP version: [e.g. 8.1]
 - Browser (if front-end/admin UI issue): [e.g. Chrome 126]
