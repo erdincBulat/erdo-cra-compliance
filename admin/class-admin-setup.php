@@ -13,8 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Class Erdo_CRAGuard_Admin_Setup
  *
  * One form, saved through admin-post.php with a nonce and the
- * erdo_craguard_manage_settings capability. The visual redesign of the
- * admin screens comes later; this screen is deliberately plain.
+ * erdo_craguard_manage_settings capability.
  */
 class Erdo_CRAGuard_Admin_Setup {
 
@@ -97,6 +96,14 @@ class Erdo_CRAGuard_Admin_Setup {
 					'business'  => __( 'Yes, only to businesses (B2B)', 'erdo-cra-compliance' ),
 				),
 			),
+			'eaa_service'          => array(
+				__( 'Do you offer consumers banking, e-books, telecoms, passenger transport or access to TV and video services?', 'erdo-cra-compliance' ),
+				__( 'The European Accessibility Act covers these services as well as online shops.', 'erdo-cra-compliance' ),
+				array(
+					'no'  => __( 'No', 'erdo-cra-compliance' ),
+					'yes' => __( 'Yes', 'erdo-cra-compliance' ),
+				),
+			),
 			'employees'            => array(
 				__( 'How many people work for your organisation?', 'erdo-cra-compliance' ),
 				'',
@@ -173,20 +180,18 @@ class Erdo_CRAGuard_Admin_Setup {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only flag after redirect.
 		$saved = isset( $_GET['saved'] );
 		?>
-		<div class="wrap erdo-craguard-wrap">
-			<h1><?php esc_html_e( 'Setup', 'erdo-cra-compliance' ); ?></h1>
+		<div class="wrap erdo-craguard">
+			<?php Erdo_CRAGuard_Admin_View::header( __( 'Setup', 'erdo-cra-compliance' ), __( 'These answers decide which EU rules the scanner checks. They stay on this site and are never sent anywhere.', 'erdo-cra-compliance' ) ); ?>
 			<?php if ( $saved ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Saved. The next scan uses these answers.', 'erdo-cra-compliance' ); ?></p></div>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Saved. The next scan uses these answers.', 'erdo-cra-compliance' ); ?> <a href="<?php echo esc_url( Erdo_CRAGuard_Admin_View::url() ); ?>"><?php esc_html_e( 'Go to the overview and scan', 'erdo-cra-compliance' ); ?></a></p></div>
 			<?php endif; ?>
-			<p><?php esc_html_e( 'These answers decide which EU rules the scanner checks. They stay on this site and are never sent anywhere.', 'erdo-cra-compliance' ); ?></p>
-
 			<h2><?php esc_html_e( 'What applies to you', 'erdo-cra-compliance' ); ?></h2>
-			<table class="widefat striped" style="max-width:900px">
+			<table class="widefat striped">
 				<tbody>
 				<?php foreach ( $profile->get_applicability() as $fw => $row ) : ?>
 					<tr>
-						<td style="width:220px"><strong><?php echo esc_html( isset( $labels[ $fw ] ) ? $labels[ $fw ] : $fw ); ?></strong></td>
-						<td style="width:120px"><?php echo $row['applies'] ? esc_html__( 'Applies', 'erdo-cra-compliance' ) : esc_html__( 'Does not apply', 'erdo-cra-compliance' ); ?></td>
+						<td><strong><?php echo esc_html( isset( $labels[ $fw ] ) ? $labels[ $fw ] : $fw ); ?></strong></td>
+						<td><?php echo $row['applies'] ? esc_html__( 'Applies', 'erdo-cra-compliance' ) : esc_html__( 'Does not apply', 'erdo-cra-compliance' ); ?></td>
 						<td><?php echo esc_html( $row['reason'] ); ?></td>
 					</tr>
 				<?php endforeach; ?>
@@ -262,7 +267,7 @@ class Erdo_CRAGuard_Admin_Setup {
 
 				<?php submit_button( __( 'Save and apply', 'erdo-cra-compliance' ) ); ?>
 			</form>
-			<p class="description"><?php esc_html_e( 'This tool helps you check your site; it is not legal advice.', 'erdo-cra-compliance' ); ?></p>
+			<?php Erdo_CRAGuard_Admin_View::disclaimer(); ?>
 		</div>
 		<?php
 	}

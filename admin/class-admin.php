@@ -1,10 +1,11 @@
 <?php
 /**
- * Admin-side asset registration.
+ * Admin assets.
  *
  * @package Erdo_CRAGuard
  */
 
+// Prevent direct access.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -12,120 +13,54 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Admin
  *
- * Enqueues CSS and JS only on plugin admin pages.
+ * Enqueues one stylesheet and one script, only on this plugin's screens.
  */
 class Erdo_CRAGuard_Admin {
 
 	/**
-	 * Admin page hook suffixes registered by Erdo_CRAGuard_Admin_Menu.
-	 * Populated by filter to avoid tight coupling.
-	 *
-	 * @var array<string>
-	 */
-	private $page_hooks = array();
-
-	/**
-	 * Enqueue admin stylesheets.
+	 * Enqueue the stylesheet and script.
+	 * Hooked to: admin_enqueue_scripts
 	 *
 	 * @param string $hook_suffix Current admin page hook.
 	 */
-	public function enqueue_styles( $hook_suffix ) {
-		if ( ! $this->is_plugin_page( $hook_suffix ) ) {
+	public function enqueue( $hook_suffix ) {
+		/** This filter is documented in admin/class-admin-menu.php. */
+		if ( ! in_array( $hook_suffix, (array) apply_filters( 'erdo_craguard_admin_page_hooks', array() ), true ) ) {
 			return;
 		}
 
-		wp_enqueue_style(
-			'erdo-craguard-admin',
-			ERDO_CRAGUARD_URL . 'assets/css/admin-dashboard.css',
-			array(),
-			ERDO_CRAGUARD_VERSION
-		);
+		wp_enqueue_style( 'erdo-craguard-admin', ERDO_CRAGUARD_URL . 'assets/css/admin.css', array(), self::version( 'assets/css/admin.css' ) );
+		wp_enqueue_script( 'erdo-craguard-admin', ERDO_CRAGUARD_URL . 'assets/js/admin.js', array( 'wp-api-fetch', 'wp-a11y' ), self::version( 'assets/js/admin.js' ), true );
 
-		wp_enqueue_style(
-			'erdo-craguard-print',
-			ERDO_CRAGUARD_URL . 'assets/css/admin-print.css',
-			array(),
-			ERDO_CRAGUARD_VERSION,
-			'print'
-		);
-	}
-
-	/**
-	 * Enqueue admin scripts.
-	 *
-	 * @param string $hook_suffix Current admin page hook.
-	 */
-	public function enqueue_scripts( $hook_suffix ) {
-		if ( ! $this->is_plugin_page( $hook_suffix ) ) {
-			return;
-		}
-
-		wp_enqueue_script(
-			'erdo-craguard-admin',
-			ERDO_CRAGUARD_URL . 'assets/js/admin-dashboard.js',
-			array( 'jquery' ),
-			ERDO_CRAGUARD_VERSION,
-			true
-		);
-
-		wp_enqueue_script(
-			'erdo-craguard-scan-progress',
-			ERDO_CRAGUARD_URL . 'assets/js/scan-progress.js',
-			array( 'jquery' ),
-			ERDO_CRAGUARD_VERSION,
-			true
-		);
-
-		wp_enqueue_script(
-			'erdo-craguard-checklist',
-			ERDO_CRAGUARD_URL . 'assets/js/cra-checklist.js',
-			array( 'jquery' ),
-			ERDO_CRAGUARD_VERSION,
-			true
-		);
-
-		// Pass AJAX URL and nonces to JS.
 		wp_localize_script(
 			'erdo-craguard-admin',
 			'erdo_craguard',
 			array(
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonces'  => array(
-					'runScan'        => wp_create_nonce( 'erdo_craguard_run_scan' ),
-					'generateDoc'    => wp_create_nonce( 'erdo_craguard_generate_doc' ),
-					'downloadPdf'    => wp_create_nonce( 'erdo_craguard_download_pdf' ),
-					'scanStatus'     => wp_create_nonce( 'erdo_craguard_scan_status' ),
-					'saveChecklist'  => wp_create_nonce( 'erdo_craguard_checklist' ),
-					'patchstackTest' => wp_create_nonce( 'erdo_craguard_patchstack_test' ),
-					'markReported'   => wp_create_nonce( 'erdo_craguard_mark_reported' ),
-				),
+				'scan'    => current_user_can( 'erdo_craguard_run_scan' ) ? Erdo_CRAGuard_Scan_Queue::get_progress() : null,
 				'strings' => array(
-					'scanning'   => 'Scanning...',
-					'scanDone'   => 'Scan complete.',
-					'scanFailed' => 'Scan failed. Please try again.',
-					'generating' => 'Generating document...',
+					/* translators: 1: checks done, 2: all checks */
+					'scanning'    => __( 'Scanning… %1$d of %2$d checks done', 'erdo-cra-compliance' ),
+					'scanDone'    => __( 'Scan finished. Loading the results…', 'erdo-cra-compliance' ),
+					'scanStopped' => __( 'The scan stopped. Please start it again.', 'erdo-cra-compliance' ),
+					'error'       => __( 'Something went wrong. Please try again.', 'erdo-cra-compliance' ),
+					'selectFirst' => __( 'Select at least one finding first.', 'erdo-cra-compliance' ),
+					'working'     => __( 'Working…', 'erdo-cra-compliance' ),
+					'copied'      => __( 'Copied', 'erdo-cra-compliance' ),
+					'waiting'     => __( 'Waiting for the answer. This can take up to a minute.', 'erdo-cra-compliance' ),
+					'ready'       => __( 'The draft is ready.', 'erdo-cra-compliance' ),
+					'truncated'   => __( 'The answer was cut off at the length limit.', 'erdo-cra-compliance' ),
 				),
 			)
 		);
 	}
 
 	/**
-	 * Check whether the current admin page belongs to this plugin.
+	 * Cache-busting version: the file time while developing, else the plugin version.
 	 *
-	 * @param string $hook_suffix Current page hook.
-	 * @return bool
+	 * @param string $file File relative to the plugin.
+	 * @return string
 	 */
-	private function is_plugin_page( $hook_suffix ) {
-		// Collect plugin page hooks from admin menu class via filter.
-		if ( empty( $this->page_hooks ) ) {
-			$this->page_hooks = apply_filters( 'erdo_craguard_admin_page_hooks', array() );
-		}
-
-		if ( in_array( $hook_suffix, $this->page_hooks, true ) ) {
-			return true;
-		}
-
-		// Fallback: match by slug prefix.
-		return strpos( $hook_suffix, 'erdo-craguard' ) !== false;
+	private static function version( $file ) {
+		return defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ? (string) filemtime( ERDO_CRAGUARD_PATH . $file ) : ERDO_CRAGUARD_VERSION;
 	}
 }

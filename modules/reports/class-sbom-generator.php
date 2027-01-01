@@ -170,7 +170,7 @@ class Erdo_CRAGuard_Sbom_Generator {
 					'components' => array(
 						array(
 							'type'     => 'application',
-							'name'     => 'Erdo CRA Compliance',
+							'name'     => 'Erdo EU Compliance',
 							'version'  => ERDO_CRAGUARD_VERSION,
 							'supplier' => array( 'name' => 'Erdo' ),
 						),
@@ -222,95 +222,48 @@ class Erdo_CRAGuard_Sbom_Generator {
 	}
 
 	/**
-	 * Read Patchstack vulnerability rows from the last scan and format them
-	 * as CycloneDX 1.5 vulnerability objects.
+	 * Open vulnerability findings of the last scan as CycloneDX entries.
 	 *
-	 * @return array Array of CycloneDX vulnerability entries, empty if no scan data.
+	 * @return array[] Empty if there are none.
 	 */
 	private function get_vulnerabilities() {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-
-		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare(
-				'SELECT plugin_slug, risk_level, findings FROM %i WHERE scan_type = %s ORDER BY scanned_at DESC', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
-				$table,
-				'patchstack'
-			)
-		);
-
-		if ( empty( $rows ) ) {
-			return array();
-		}
-
-		$vulns      = array();
-		$loop_index = 0;
+		$rows  = ( new Erdo_CRAGuard_Findings_Store() )->query( array( 'check_id' => 'security.known_vulnerabilities' ) );
+		$vulns = array();
 
 		foreach ( $rows as $row ) {
-			$f = json_decode( $row->findings, true );
-			if ( ! is_array( $f ) ) {
-				continue;
+			if ( empty( $row['evidence']['advisory'] ) || empty( $row['evidence']['component'] ) ) {
+				continue; // The "could not be looked up" note, not a vulnerability.
 			}
-
-			$cve     = ! empty( $f['cve'] ) ? $f['cve'] : '';
-			$vuln_id = ! empty( $f['vuln_id'] ) ? $f['vuln_id'] : '';
-			$id      = $cve ? $cve : $vuln_id;
-			$id_slug = $id ? $id : ( 'ps-' . $row->plugin_slug . '-' . $loop_index );
-			$bom_ref = 'vuln-' . sanitize_key( $id_slug );
+			$advisory  = $row['evidence']['advisory'];
+			$component = $row['evidence']['component'];
+			if ( empty( $component['active'] ) ) {
+				continue; // The SBOM lists active components only.
+			}
 
 			$entry = array(
-				'bom-ref' => $bom_ref,
-				'source'  => array(
-					'name' => 'Patchstack',
-					'url'  => 'https://patchstack.com/database/',
-				),
-				'affects' => array(
-					array( 'ref' => 'plugin-' . sanitize_key( $row->plugin_slug ) ),
+				'bom-ref'        => 'vuln-' . $row['id'],
+				'id'             => ! empty( $advisory['cve'] ) ? (string) reset( $advisory['cve'] ) : (string) $advisory['id'],
+				'source'         => array( 'name' => 'patchstack' === $row['evidence']['source'] ? 'Patchstack' : 'WPVulnerability' ),
+				'description'    => $row['title'],
+				'recommendation' => ! empty( $advisory['fixed_in'] )
+					? 'Update to version ' . $advisory['fixed_in'] . ' or later.'
+					: 'No fixed version is available. Disable or replace this component.',
+				'affects'        => array(
+					array( 'ref' => $component['type'] . '-' . sanitize_key( $component['slug'] ) ),
 				),
 			);
-
-			if ( $id ) {
-				$entry['id'] = sanitize_text_field( $id );
-			}
-
-			if ( ! empty( $f['vuln_title'] ) ) {
-				$entry['description'] = wp_strip_all_tags( $f['vuln_title'] );
-			}
-
-			if ( isset( $f['cvss'] ) && null !== $f['cvss'] ) {
+			if ( isset( $advisory['cvss'] ) ) {
 				$entry['ratings'] = array(
 					array(
-						'score'    => (float) $f['cvss'],
-						'severity' => sanitize_key( $row->risk_level ),
-						'method'   => 'CVSSv3',
+						'score'    => (float) $advisory['cvss'],
+						'severity' => $row['severity'],
 					),
 				);
 			}
-
-			if ( ! empty( $f['fixed_in'] ) ) {
-				$entry['recommendation'] = 'Update to version ' . sanitize_text_field( $f['fixed_in'] ) . ' or later.';
-			} else {
-				$entry['recommendation'] = 'No patch available yet. Consider disabling or replacing this plugin.';
+			if ( ! empty( $advisory['url'] ) ) {
+				$entry['advisories'] = array( array( 'url' => $advisory['url'] ) );
 			}
-
-			if ( ! empty( $f['references'] ) && is_array( $f['references'] ) ) {
-				$ext_refs = array();
-				foreach ( $f['references'] as $ref_url ) {
-					if ( is_string( $ref_url ) && filter_var( $ref_url, FILTER_VALIDATE_URL ) ) {
-						$ext_refs[] = array(
-							'type' => 'advisory',
-							'url'  => esc_url_raw( $ref_url ),
-						);
-					}
-				}
-				if ( ! empty( $ext_refs ) ) {
-					$entry['externalReferences'] = $ext_refs;
-				}
-			}
-
 			$vulns[] = $entry;
-			++$loop_index;
 		}
 
 		return $vulns;

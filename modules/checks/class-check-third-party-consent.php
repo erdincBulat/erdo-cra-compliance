@@ -100,20 +100,13 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 	public function run() {
 		$pages = Erdo_CRAGuard_Page_Sampler::get_scanned();
 
-		if ( ! empty( $pages ) ) {
-			$services = Erdo_CRAGuard_Service_Catalog::detect_on_pages( $pages );
-			$tools    = Erdo_CRAGuard_Service_Catalog::consent_tools( $pages );
-			$source   = 'pages';
-		} else {
-			$captured = get_transient( 'erdo_craguard_frontend_scripts' );
-			if ( ! is_array( $captured ) || empty( $captured ) ) {
-				$reason = Erdo_CRAGuard_Page_Sampler::failure_reason();
-				return Erdo_CRAGuard_Check_Result::not_checked( null !== $reason ? $reason : __( 'No public page could be loaded.', 'erdo-cra-compliance' ) );
-			}
-			$services = $this->from_captured( $captured );
-			$tools    = Erdo_CRAGuard_Service_Catalog::consent_tools( array() );
-			$source   = 'captured';
+		if ( empty( $pages ) ) {
+			$reason = Erdo_CRAGuard_Page_Sampler::failure_reason();
+			return Erdo_CRAGuard_Check_Result::not_checked( null !== $reason ? $reason : __( 'No public page could be loaded.', 'erdo-cra-compliance' ) );
 		}
+
+		$services = Erdo_CRAGuard_Service_Catalog::detect_on_pages( $pages );
+		$tools    = Erdo_CRAGuard_Service_Catalog::consent_tools( $pages );
 
 		$needs_consent = array_filter(
 			$services,
@@ -134,7 +127,6 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 		$evidence = array(
 			'services'      => array_values( $needs_consent ),
 			'consent_tools' => $tools,
-			'source'        => $source,
 		);
 
 		if ( empty( $tools ) ) {
@@ -180,31 +172,5 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 				),
 			)
 		);
-	}
-
-	/**
-	 * Services from script URLs captured on real front-end visits.
-	 *
-	 * @param array $captured handle => src.
-	 * @return array
-	 */
-	private function from_captured( array $captured ) {
-		$services = Erdo_CRAGuard_Service_Catalog::services();
-		$found    = array();
-		foreach ( $captured as $src ) {
-			$key = Erdo_CRAGuard_Service_Catalog::match( (string) $src );
-			if ( null === $key || isset( $found[ $key ] ) ) {
-				continue;
-			}
-			$found[ $key ] = array(
-				'key'       => $key,
-				'label'     => (string) $services[ $key ][0],
-				'category'  => isset( $services[ $key ][3] ) ? (string) $services[ $key ][3] : '',
-				'unblocked' => true, // Registered scripts: blocking state unknown, assume loaded.
-				'pages'     => array(),
-				'sample'    => esc_url_raw( (string) $src ),
-			);
-		}
-		return $found;
 	}
 }

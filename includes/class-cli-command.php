@@ -19,70 +19,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Erdo_CRAGuard_CLI_Command {
 
 	/**
-	 * Run a compliance scan.
-	 *
-	 * ## OPTIONS
-	 *
-	 * [--frameworks=<frameworks>]
-	 * : Comma-separated list of frameworks to scan.
-	 * ---
-	 * default: cra,gdpr,nis2
-	 * ---
+	 * Run a full scan now and show the result.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp erdo-craguard scan
-	 *     wp erdo-craguard scan --frameworks=cra,gdpr
-	 *
-	 * @param array $args       Positional arguments (unused).
-	 * @param array $assoc_args Associative arguments.
 	 */
-	public function scan( $args, $assoc_args ) {
-		$raw        = isset( $assoc_args['frameworks'] ) ? $assoc_args['frameworks'] : 'cra,gdpr,nis2';
-		$requested  = array_map( 'trim', explode( ',', $raw ) );
-		$frameworks = array_values( array_intersect( $requested, array( 'cra', 'gdpr', 'nis2' ) ) );
-
-		if ( empty( $frameworks ) ) {
-			WP_CLI::error( 'No valid frameworks given. Use a comma-separated list of: cra, gdpr, nis2.' );
-			return;
+	public function scan() {
+		WP_CLI::log( 'Scanning…' );
+		$job = Erdo_CRAGuard_Scan_Queue::run_now( 'cli' );
+		if ( ! $job || 'completed' !== $job['status'] ) {
+			WP_CLI::error( 'The scan did not finish. Another scan may be running; try again in a few minutes.' );
 		}
-
-		WP_CLI::log( 'Scanning: ' . implode( ', ', $frameworks ) . '…' );
-
-		$results = Erdo_CRAGuard_Scan_Runner::run( $frameworks, 'cli', false );
-
-		$counts = array(
-			'high'    => 0,
-			'medium'  => 0,
-			'low'     => 0,
-			'unknown' => 0,
-		);
-		foreach ( $results as $result ) {
-			$level = isset( $result['risk_level'] ) ? $result['risk_level'] : 'unknown';
-			if ( isset( $counts[ $level ] ) ) {
-				++$counts[ $level ];
-			}
-		}
-
-		WP_CLI\Utils\format_items(
-			'table',
-			array(
-				array(
-					'total'   => count( $results ),
-					'high'    => $counts['high'],
-					'medium'  => $counts['medium'],
-					'low'     => $counts['low'],
-					'unknown' => $counts['unknown'],
-				),
-			),
-			array( 'total', 'high', 'medium', 'low', 'unknown' )
-		);
-
-		if ( $counts['high'] > 0 ) {
-			WP_CLI::warning( sprintf( '%d HIGH risk finding(s) — review the dashboard for details.', $counts['high'] ) );
-		}
-
-		WP_CLI::success( sprintf( 'Scan complete: %d finding(s) recorded.', count( $results ) ) );
+		$this->status();
+		WP_CLI::success( sprintf( 'Scan complete: %d check(s) run, %d new finding(s).', count( $job['checks'] ), count( $job['new_findings'] ) ) );
 	}
 
 	/**
@@ -91,11 +41,8 @@ class Erdo_CRAGuard_CLI_Command {
 	 * ## EXAMPLES
 	 *
 	 *     wp erdo-craguard status
-	 *
-	 * @param array $args       Positional arguments, unused — required by the WP-CLI command signature.
-	 * @param array $assoc_args Associative arguments, unused — required by the WP-CLI command signature.
 	 */
-	public function status( $args, $assoc_args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- required by the WP-CLI command signature.
+	public function status() {
 		$status = Erdo_CRAGuard_Score_History::get_current_status();
 
 		if ( ! $status['last_scan'] ) {
@@ -103,21 +50,21 @@ class Erdo_CRAGuard_CLI_Command {
 			return;
 		}
 
-		WP_CLI::log( sprintf( 'Last scan: %s (%s ago)', $status['last_scan'], human_time_diff( strtotime( $status['last_scan'] ) ) ) );
-		WP_CLI::log( sprintf( 'Compliance score: %d/100', $status['score'] ) );
+		WP_CLI::log( sprintf( 'Last scan: %s UTC (%s ago)', $status['last_scan'], human_time_diff( strtotime( $status['last_scan'] . ' UTC' ) ) ) );
+		WP_CLI::log( null === $status['score'] ? 'Score: –' : sprintf( 'Score: %d/100', $status['score'] ) );
 
-		$rows_out = array();
-		foreach ( $status['frameworks'] as $fw => $fw_counts ) {
-			$rows_out[] = array(
-				'framework' => strtoupper( $fw ),
-				'high'      => $fw_counts['high'],
-				'medium'    => $fw_counts['medium'],
-				'low'       => $fw_counts['low'],
-				'unknown'   => $fw_counts['unknown'],
+		$rows = array();
+		foreach ( $status['frameworks'] as $id => $row ) {
+			$rows[] = array_merge(
+				array(
+					'framework'   => $id,
+					'score'       => null === $row['score'] ? '–' : $row['score'],
+					'not_checked' => $row['not_checked'],
+				),
+				$row['open']
 			);
 		}
-
-		WP_CLI\Utils\format_items( 'table', $rows_out, array( 'framework', 'high', 'medium', 'low', 'unknown' ) );
+		WP_CLI\Utils\format_items( 'table', $rows, array_merge( array( 'framework', 'score' ), Erdo_CRAGuard_Finding::SEVERITIES, array( 'not_checked' ) ) );
 	}
 
 	/**
@@ -127,7 +74,7 @@ class Erdo_CRAGuard_CLI_Command {
 	 *
 	 * [--<field>=<value>]
 	 * : Set an answer, e.g. --sells_online=consumers. Questions: eu_presence,
-	 * sells_online, employees, turnover, nis2_sector, distributes_software,
+	 * sells_online, eaa_service, employees, turnover, nis2_sector, distributes_software,
 	 * ai_chatbot, ai_content. Setting any answer marks setup as completed.
 	 *
 	 * ## EXAMPLES

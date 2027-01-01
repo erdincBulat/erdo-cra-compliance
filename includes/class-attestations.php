@@ -44,6 +44,7 @@ class Erdo_CRAGuard_Attestations {
 			'cra_reporting_ready'      => array( 'cra', __( 'Ready to report actively exploited vulnerabilities to ENISA\'s Single Reporting Platform within 24 hours', 'erdo-cra-compliance' ), 'CRA Art. 14', 'medium' ),
 			'cra_support_period'       => array( 'cra', __( 'Support period (at least five years of security updates) decided and published for each product', 'erdo-cra-compliance' ), 'CRA Art. 13(8)', 'low' ),
 			'cra_security_updates'     => array( 'cra', __( 'Security fixes are released separately from feature updates where possible, and fixed vulnerabilities are disclosed', 'erdo-cra-compliance' ), 'CRA Annex I Part II(2), (4)', 'low' ),
+			'cra_product_liability'    => array( 'cra', __( 'Product liability for your software is covered: insurance, contracts and keeping released versions secure', 'erdo-cra-compliance' ), 'Directive (EU) 2024/2853 Art. 2(1), 4(1)', 'low' ),
 			'ai_chatbot_disclosed'     => array( 'ai_act', __( 'The chatbot tells people at the start that they are talking to an AI', 'erdo-cra-compliance' ), 'AI Act Art. 50(1)', 'medium', 'ai_chatbot' ),
 			'ai_content_labelled'      => array( 'ai_act', __( 'AI-generated or manipulated images, audio and video are labelled as such, and AI-written texts on matters of public interest are labelled or editorially reviewed', 'erdo-cra-compliance' ), 'AI Act Art. 50(4)', 'medium', 'ai_content' ),
 		);

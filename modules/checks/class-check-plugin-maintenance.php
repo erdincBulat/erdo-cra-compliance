@@ -153,6 +153,16 @@ class Erdo_CRAGuard_Check_Plugin_Maintenance extends Erdo_CRAGuard_Check {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * @param float $deadline microtime( true ) after which to stop.
+	 * @return bool
+	 */
+	public function prepare( $deadline ) {
+		return Erdo_CRAGuard_Wporg_Client::warm( wp_list_pluck( Erdo_CRAGuard_Environment::get_installed_plugins(), 'slug' ), $deadline );
+	}
+
+	/**
 	 * Finding for a plugin closed on WordPress.org.
 	 *
 	 * @param array $plugin Installed plugin data.

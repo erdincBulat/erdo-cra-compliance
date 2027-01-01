@@ -196,6 +196,31 @@ class Erdo_CRAGuard_Findings_Store {
 	}
 
 	/**
+	 * Number of open findings per framework and severity.
+	 *
+	 * @return array framework => { severity => count }.
+	 */
+	public function count_open() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT framework, severity, COUNT(*) AS total FROM %i WHERE status = %s GROUP BY framework, severity', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
+				Erdo_CRAGuard_Schema::findings_table(),
+				self::STATUS_OPEN
+			),
+			ARRAY_A
+		);
+
+		$out = array();
+		foreach ( (array) $rows as $row ) {
+			$out[ $row['framework'] ][ $row['severity'] ] = (int) $row['total'];
+		}
+		return $out;
+	}
+
+	/**
 	 * Dismiss a finding (it stays dismissed while it recurs) or reopen it.
 	 *
 	 * @param int    $id     Finding id.

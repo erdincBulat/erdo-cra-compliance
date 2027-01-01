@@ -63,36 +63,18 @@ class Erdo_CRAGuard_Plugin {
 			return;
 		}
 
-		$admin      = new Erdo_CRAGuard_Admin();
-		$admin_menu = new Erdo_CRAGuard_Admin_Menu();
-		$settings   = new Erdo_CRAGuard_Admin_Settings();
-		$ajax       = new Erdo_CRAGuard_Admin_Ajax();
+		add_action( 'admin_enqueue_scripts', array( new Erdo_CRAGuard_Admin(), 'enqueue' ) );
+		add_action( 'admin_menu', array( new Erdo_CRAGuard_Admin_Menu(), 'register_pages' ) );
+		add_action( 'admin_init', array( new Erdo_CRAGuard_Admin_Settings(), 'register_settings' ) );
 
-		// v2 setup wizard (applicability questions, self-declarations, products).
+		// Form posts and downloads.
+		( new Erdo_CRAGuard_Admin_Actions() )->register();
+
+		// Setup wizard (applicability questions, self-declarations, products).
 		( new Erdo_CRAGuard_Admin_Setup() )->register();
 
 		// Optional AI assistant settings (own option, own consent).
 		( new Erdo_CRAGuard_Admin_Ai_Settings() )->register();
-
-		// Admin assets.
-		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_styles' ) );
-		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_scripts' ) );
-
-		// Admin menu pages.
-		add_action( 'admin_menu', array( $admin_menu, 'register_pages' ) );
-
-		// Settings API.
-		add_action( 'admin_init', array( $settings, 'register_settings' ) );
-
-		// AJAX handlers — logged-in users only.
-		add_action( 'wp_ajax_erdo_craguard_run_scan', array( $ajax, 'handle_run_scan' ) );
-		add_action( 'wp_ajax_erdo_craguard_scan_status', array( $ajax, 'handle_scan_status' ) );
-		add_action( 'wp_ajax_erdo_craguard_generate_doc', array( $ajax, 'handle_generate_doc' ) );
-		add_action( 'wp_ajax_erdo_craguard_download_pdf', array( $ajax, 'handle_download_pdf' ) );
-		add_action( 'wp_ajax_erdo_craguard_save_checklist', array( $ajax, 'handle_save_checklist' ) );
-		add_action( 'wp_ajax_erdo_craguard_patchstack_test', array( $ajax, 'handle_patchstack_test' ) );
-		add_action( 'wp_ajax_erdo_craguard_mark_reported', array( $ajax, 'handle_mark_reported' ) );
-		add_action( 'wp_ajax_erdo_craguard_serve_pdf', array( $ajax, 'handle_serve_pdf' ) );
 	}
 
 	/**
@@ -101,14 +83,15 @@ class Erdo_CRAGuard_Plugin {
 	private function define_cron_hooks() {
 		$scheduler = new Erdo_CRAGuard_Scan_Scheduler();
 
-		add_action( 'erdo_craguard_daily_scan', array( $scheduler, 'run_daily_scan' ) );
-		add_action( 'erdo_craguard_weekly_scan', array( $scheduler, 'run_weekly_scan' ) );
+		add_action( 'erdo_craguard_daily_scan', array( $scheduler, 'run' ) );
+		add_action( 'erdo_craguard_weekly_scan', array( $scheduler, 'run' ) );
 
 		// Background scan steps (see Erdo_CRAGuard_Scan_Queue).
 		add_action( Erdo_CRAGuard_Scan_Queue::STEP_HOOK, array( $this, 'run_scan_step' ) );
 
 		// Email new critical/high findings once per completed scan (cron, AJAX or WP-CLI).
 		add_action( 'erdo_craguard_scan_completed', array( 'Erdo_CRAGuard_Notifier', 'on_scan_completed' ) );
+		add_action( 'erdo_craguard_scan_completed', array( 'Erdo_CRAGuard_Score_History', 'record' ), 10, 0 );
 	}
 
 	/**
@@ -124,19 +107,12 @@ class Erdo_CRAGuard_Plugin {
 
 	/**
 	 * Register public (front-end) hooks — runs on all requests including frontend.
-	 * Used for serving /.well-known/security.txt and capturing frontend scripts
-	 * for accurate GDPR third-party script detection.
+	 * Only serves /.well-known/security.txt; nothing here may query or write the
+	 * database on ordinary page views.
 	 */
 	private function define_public_hooks() {
 		$security_txt = new Erdo_CRAGuard_Security_Txt();
 		add_action( 'init', array( $security_txt, 'maybe_serve' ) );
-
-		// Capture enqueued script sources on real frontend page loads.
-		// Stored in a transient so the GDPR scanner can use them even when
-		// running in the admin-AJAX context where $wp_scripts is incomplete.
-		if ( ! is_admin() ) {
-			add_action( 'wp_footer', array( $this, 'capture_frontend_scripts' ), 9999 );
-		}
 	}
 
 	/**
@@ -168,29 +144,5 @@ class Erdo_CRAGuard_Plugin {
 	 */
 	public function run_scan_step() {
 		Erdo_CRAGuard_Scan_Queue::step();
-	}
-
-	/**
-	 * Snapshot all registered script src URLs into a transient.
-	 * Hooked to wp_footer at priority 9999 to capture everything enqueued by themes/plugins.
-	 */
-	public function capture_frontend_scripts() {
-		global $wp_scripts;
-
-		if ( ! ( $wp_scripts instanceof WP_Scripts ) ) {
-			return;
-		}
-
-		$sources = array();
-		foreach ( $wp_scripts->registered as $handle => $script ) {
-			$src = is_string( $script->src ) ? $script->src : '';
-			if ( '' !== $src ) {
-				$sources[ $handle ] = $src;
-			}
-		}
-
-		if ( ! empty( $sources ) ) {
-			set_transient( 'erdo_craguard_frontend_scripts', $sources, 12 * HOUR_IN_SECONDS );
-		}
 	}
 }

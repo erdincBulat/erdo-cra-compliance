@@ -1,10 +1,11 @@
 <?php
 /**
- * PDF compliance report generator — FPDF 1.9.
+ * PDF compliance report.
  *
  * @package Erdo_CRAGuard
  */
 
+// Prevent direct access.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -12,931 +13,377 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Pdf_Generator
  *
- * Builds a multi-section PDF compliance report: Cover, Executive Summary,
- * CRA Analysis, GDPR Findings, Recommendations. Uses FPDF built-in fonts
- * (Latin-1) — UTF-8 strings are converted via enc().
+ * Built from the same scores and findings the screens show. White-label:
+ * the issuer's name, logo and colour come from the settings, and the
+ * plugin's own name appears only when no issuer is set.
+ *
+ * FPDF's built-in fonts only know Windows-1252. Other characters are
+ * transliterated ("ş" becomes "s"), so the report stays readable in
+ * languages that need more than that.
  */
 class Erdo_CRAGuard_Pdf_Generator {
 
-	// Layout — all values in mm, A4 portrait.
-	const PAGE_W    = 210;
-	const MARGIN    = 20;
-	const CONTENT_W = 170; // PAGE_W - 2 * MARGIN.
-
-	// Brand palette [R, G, B].
-	const C_NAVY   = array( 15, 23, 42 );
-	const C_BLUE   = array( 37, 99, 235 );
-	const C_RED    = array( 220, 38, 38 );
-	const C_AMBER  = array( 217, 119, 6 );
-	const C_GREEN  = array( 22, 163, 74 );
-	const C_GRAY   = array( 100, 116, 139 );
-	const C_SILVER = array( 241, 245, 249 );
-	const C_WHITE  = array( 255, 255, 255 );
-	const C_DARK   = array( 30, 41, 59 );
+	const LEFT  = 18;
+	const WIDTH = 174;
 
 	/**
-	 * FPDF instance for the current report.
+	 * PDF document.
 	 *
 	 * @var FPDF
 	 */
 	private $pdf;
 
 	/**
-	 * Aggregated scan data passed to all page builders.
+	 * Accent colour as RGB.
+	 *
+	 * @var int[]
+	 */
+	private $accent;
+
+	/**
+	 * Colours of severity marks.
 	 *
 	 * @var array
 	 */
-	private $data;
+	const COLORS = array(
+		'critical' => array( 138, 16, 32 ),
+		'high'     => array( 220, 53, 69 ),
+		'medium'   => array( 253, 126, 20 ),
+		'low'      => array( 40, 167, 69 ),
+		'info'     => array( 108, 117, 125 ),
+	);
 
 	/**
-	 * Generate the PDF and save it to a file path.
+	 * Create the report.
 	 *
-	 * @param  string $file_path Absolute writable path.
-	 * @throws Exception If FPDF is unavailable or file can't be written.
+	 * @return string PDF bytes.
+	 * @throws RuntimeException If FPDF is missing.
 	 */
-	public function generate_to_file( $file_path ) {
+	public function generate() {
 		if ( ! class_exists( 'FPDF' ) ) {
-			throw new Exception( 'FPDF library not found. Run composer install in the plugin directory.' );
+			throw new RuntimeException( 'FPDF is not installed.' );
 		}
 
-		$this->data = $this->collect_scan_data();
+		$settings = (array) get_option( 'erdo_craguard_settings', array() );
+		$issuer   = isset( $settings['report_name'] ) ? trim( (string) $settings['report_name'] ) : '';
+		$color    = isset( $settings['report_color'] ) ? sscanf( (string) $settings['report_color'], '#%02x%02x%02x' ) : null;
 
-		$this->pdf = new FPDF( 'P', 'mm', 'A4' );
-		$this->pdf->SetAuthor( 'Erdo CRA Compliance' );
-		$this->pdf->SetTitle( $this->enc( 'EU Compliance Report - ' . get_bloginfo( 'name' ) ) );
-		$this->pdf->SetSubject( 'CRA / GDPR / NIS2 Compliance Analysis' );
-		$this->pdf->SetCreator( 'Erdo CRA Compliance v' . ERDO_CRAGUARD_VERSION );
-		$this->pdf->SetMargins( self::MARGIN, self::MARGIN, self::MARGIN );
-		$this->pdf->SetAutoPageBreak( true, 25 );
+		$this->accent = is_array( $color ) && 3 === count( array_filter( $color, 'is_int' ) ) ? $color : array( 20, 35, 60 );
 
-		$this->add_cover();
-		$this->add_executive_summary();
-		$this->add_cra_section();
-		$this->add_gdpr_section();
-		$this->add_recommendations();
+		$profile  = Erdo_CRAGuard_Site_Profile::current();
+		$scores   = Erdo_CRAGuard_Scorer::calculate();
+		$findings = ( new Erdo_CRAGuard_Findings_Store() )->query( array( 'framework' => $profile->get_frameworks() ) );
+		$footer   = '' !== $issuer ? $issuer : 'Erdo EU Compliance';
 
-		$this->pdf->Output( $file_path, 'F' );
+		$this->pdf = $this->document( $this->enc( $footer . ' - ' . wp_parse_url( home_url(), PHP_URL_HOST ) ) );
+		$this->pdf->SetTitle( __( 'EU compliance report', 'erdo-cra-compliance' ), true );
+		$this->pdf->SetAuthor( $footer, true );
+		$this->pdf->SetMargins( self::LEFT, 18, self::LEFT );
+		$this->pdf->SetAutoPageBreak( true, 22 );
+		$this->pdf->AliasNbPages();
+		$this->pdf->AddPage();
+
+		$this->head( $issuer, isset( $settings['report_logo'] ) ? (int) $settings['report_logo'] : 0 );
+		$this->summary( $findings );
+		$this->scores( $scores );
+		$this->findings( $findings, $scores );
+		$this->unchecked( $scores );
+		$this->dates( $profile );
+
+		$this->heading( __( 'About this report', 'erdo-cra-compliance' ) );
+		$this->text( __( 'This report shows what an automated scan could see on the date above, plus measures the site owner declared. It is a work aid, not legal advice, and does not certify compliance.', 'erdo-cra-compliance' ) );
+
+		return $this->pdf->Output( 'S' );
 	}
 
-	// ── Data collection ──────────────────────────────────────────────────
-
 	/**
-	 * Pull scan results from DB and structure them for the report.
+	 * FPDF with a page footer.
 	 *
-	 * @return array
+	 * @param string $footer Encoded footer text.
+	 * @return FPDF
 	 */
-	private function collect_scan_data() {
-		global $wpdb;
+	private function document( $footer ) {
+		$pdf = new class() extends FPDF {
+			/**
+			 * Footer text.
+			 *
+			 * @var string
+			 */
+			public $erdo_craguard_footer = '';
 
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT * FROM %i ORDER BY scan_type, risk_level DESC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
-				$table,
-				500
-			),
-			ARRAY_A
-		);
-
-		$cra_rows  = array();
-		$gdpr_rows = array();
-
-		if ( $rows ) {
-			foreach ( $rows as $row ) {
-				$decoded_findings     = json_decode( $row['findings'], true );
-				$row['findings_data'] = $decoded_findings ? $decoded_findings : array();
-				if ( 'cra' === $row['scan_type'] ) {
-					$cra_rows[] = $row;
-				} elseif ( 'gdpr' === $row['scan_type'] ) {
-					$gdpr_rows[] = $row;
-				}
+			/**
+			 * Called by FPDF at the end of each page.
+			 */
+			public function Footer() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- FPDF API.
+				$this->SetY( -15 );
+				$this->SetFont( 'Helvetica', '', 8 );
+				$this->SetTextColor( 90, 96, 104 );
+				$this->Cell( 120, 6, $this->erdo_craguard_footer );
+				$this->Cell( 0, 6, $this->PageNo() . ' / {nb}', 0, 0, 'R' );
 			}
-		}
+		};
 
-		$counts = array(
-			'high'    => 0,
-			'medium'  => 0,
-			'low'     => 0,
-			'unknown' => 0,
-		);
-		foreach ( $cra_rows as $row ) {
-			$lvl = isset( $row['risk_level'] ) ? $row['risk_level'] : 'unknown';
-			if ( isset( $counts[ $lvl ] ) ) {
-				++$counts[ $lvl ];
-			}
-		}
-
-		$last_scan = get_option( 'erdo_craguard_last_scan_at', '' );
-		$score     = $last_scan
-			? max( 0, 100 - ( $counts['high'] * 10 ) - ( $counts['medium'] * 5 ) )
-			: null;
-
-		$settings   = get_option( 'erdo_craguard_settings', array() );
-		$frameworks = isset( $settings['active_frameworks'] )
-			? $settings['active_frameworks']
-			: array( 'cra', 'gdpr', 'nis2' );
-
-		$last_scan_display = $last_scan ? $last_scan : 'Not yet scanned';
-
-		return array(
-			'site_name'    => get_bloginfo( 'name' ),
-			'site_url'     => get_site_url(),
-			'generated_at' => wp_date( 'Y-m-d H:i:s' ) . ' UTC',
-			'last_scan'    => $last_scan_display,
-			'score'        => $score,
-			'frameworks'   => $frameworks,
-			'risk_counts'  => $counts,
-			'cra_rows'     => $cra_rows,
-			'gdpr_rows'    => $gdpr_rows,
-		);
-	}
-
-	// ── Pages ────────────────────────────────────────────────────────────
-
-	/**
-	 * Render the cover page.
-	 */
-	private function add_cover() {
-		$this->pdf->AddPage();
-		$d     = $this->data;
-		$score = null !== $d['score'] ? (int) $d['score'] : null;
-
-		// Header band.
-		$this->fill( self::C_NAVY );
-		$this->pdf->Rect( 0, 0, self::PAGE_W, 62, 'F' );
-
-		$this->text_color( self::C_BLUE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
-		$this->pdf->SetXY( self::MARGIN, 13 );
-		$this->pdf->Cell( self::CONTENT_W, 5, 'ERDO CRA COMPLIANCE', 0, 1, 'L' );
-
-		$this->text_color( self::C_WHITE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 26 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( self::CONTENT_W, 12, 'EU COMPLIANCE', 0, 1, 'L' );
-		$this->pdf->SetFont( 'Helvetica', '', 26 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( self::CONTENT_W, 12, 'REPORT', 0, 1, 'L' );
-
-		$this->text_color( array( 148, 163, 184 ) );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetXY( self::PAGE_W - self::MARGIN - 70, 52 );
-		$this->pdf->Cell( 70, 5, 'CRA full application: ' . self::milestone_date( 'cra_full_application' ), 0, 0, 'R' );
-
-		// Site details block.
-		$this->text_color( self::C_DARK );
-		$y  = 74;
-		$lw = 32;
-
-		$detail_rows = array(
-			array( 'Site', $d['site_name'] ),
-			array( 'URL', $d['site_url'] ),
-			array( 'Generated', $d['generated_at'] ),
-			array( 'Last Scan', $d['last_scan'] ),
-		);
-
-		foreach ( $detail_rows as $dr ) {
-			$this->pdf->SetFont( 'Helvetica', '', 10 );
-			$this->text_color( self::C_GRAY );
-			$this->pdf->SetXY( self::MARGIN, $y );
-			$this->pdf->Cell( $lw, 7, $dr[0] . ':', 0, 0 );
-			$this->text_color( self::C_DARK );
-			$this->pdf->SetFont( 'Helvetica', 'B', 10 );
-			$this->pdf->Cell( self::CONTENT_W - $lw, 7, $this->enc( $this->truncate( $dr[1], 60 ) ), 0, 1 );
-			$y += 7;
-		}
-
-		// Score box.
-		$y_box = $y + 6;
-		$this->fill( self::C_SILVER );
-		$this->pdf->Rect( self::MARGIN, $y_box, self::CONTENT_W, 52, 'F' );
-
-		$this->text_color( self::C_GRAY );
-		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
-		$this->pdf->SetXY( self::MARGIN + 5, $y_box + 6 );
-		$this->pdf->Cell( 70, 5, 'COMPLIANCE SCORE', 0, 1 );
-
-		if ( null !== $score ) {
-			$sc = $score >= 80 ? self::C_GREEN : ( $score >= 60 ? self::C_AMBER : self::C_RED );
-			$this->text_color( $sc );
-			$this->pdf->SetFont( 'Helvetica', 'B', 44 );
-			$this->pdf->SetXY( self::MARGIN + 5, $y_box + 10 );
-			$this->pdf->Cell( 46, 28, (string) $score, 0, 0 );
-			$this->text_color( self::C_GRAY );
-			$this->pdf->SetFont( 'Helvetica', '', 14 );
-			$this->pdf->SetXY( self::MARGIN + 50, $y_box + 28 );
-			$this->pdf->Cell( 18, 8, '/ 100', 0, 0 );
-
-			$risk_label = $score >= 80 ? 'LOW RISK' : ( $score >= 60 ? 'MEDIUM RISK' : 'HIGH RISK' );
-			$this->text_color( $sc );
-			$this->pdf->SetFont( 'Helvetica', 'B', 12 );
-			$this->pdf->SetXY( self::MARGIN + 80, $y_box + 16 );
-			$this->pdf->Cell( 85, 8, $risk_label, 0, 1 );
-
-			$this->text_color( self::C_DARK );
-			$this->pdf->SetFont( 'Helvetica', '', 9 );
-			$this->pdf->SetXY( self::MARGIN + 80, $y_box + 26 );
-			$this->pdf->Cell(
-				85,
-				6,
-				'HIGH: ' . $d['risk_counts']['high'] .
-				'   MEDIUM: ' . $d['risk_counts']['medium'] .
-				'   LOW: ' . $d['risk_counts']['low'],
-				0,
-				1
-			);
-		} else {
-			$this->text_color( self::C_GRAY );
-			$this->pdf->SetFont( 'Helvetica', '', 10 );
-			$this->pdf->SetXY( self::MARGIN + 5, $y_box + 20 );
-			$this->pdf->Cell( self::CONTENT_W - 10, 8, 'No scan data available. Run a scan to generate compliance data.', 0, 0, 'C' );
-		}
-
-		// Frameworks in scope.
-		$fw_labels = array(
-			'cra'  => 'EU Cyber Resilience Act',
-			'gdpr' => 'GDPR',
-			'nis2' => 'NIS2',
-		);
-		$fw_str    = array();
-		foreach ( $d['frameworks'] as $fw ) {
-			$fw_str[] = isset( $fw_labels[ $fw ] ) ? $fw_labels[ $fw ] : strtoupper( $fw );
-		}
-		$this->text_color( self::C_GRAY );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetXY( self::MARGIN, $y_box + 44 );
-		$this->pdf->Cell( self::CONTENT_W, 5, 'Frameworks in scope: ' . implode( '  |  ', $fw_str ), 0, 0 );
-
-		$this->add_page_footer();
+		$pdf->erdo_craguard_footer = $footer;
+		return $pdf;
 	}
 
 	/**
-	 * Render the executive summary page.
+	 * Title block.
+	 *
+	 * @param string $issuer  Issuer name.
+	 * @param int    $logo_id Attachment id.
 	 */
-	private function add_executive_summary() {
-		$this->pdf->AddPage();
-		$d = $this->data;
+	private function head( $issuer, $logo_id ) {
+		$logo = $logo_id ? (string) get_attached_file( $logo_id ) : '';
+		$type = $logo && file_exists( $logo ) ? wp_get_image_mime( $logo ) : '';
+		if ( in_array( $type, array( 'image/png', 'image/jpeg' ), true ) ) {
+			try {
+				$this->pdf->Image( $logo, self::LEFT, 16, 0, 14, 'image/png' === $type ? 'PNG' : 'JPG' );
+				$this->pdf->SetY( 36 );
+			} catch ( \Exception $e ) {
+				$this->pdf->SetY( 18 ); // FPDF can't read interlaced PNGs; a report without a logo beats no report.
+			}
+		}
 
-		$this->section_header( 'EXECUTIVE SUMMARY' );
+		$this->pdf->SetFont( 'Times', '', 27 );
+		$this->pdf->SetTextColor( ...$this->accent );
+		$this->pdf->Cell( 0, 12, $this->enc( __( 'EU compliance report', 'erdo-cra-compliance' ) ), 0, 1 );
+		$this->pdf->SetFont( 'Helvetica', '', 10 );
+		$this->pdf->SetTextColor( 70, 76, 84 );
 
-		// Overview table.
-		$w = array( 80, 90 );
-		$this->table_row_header( array( 'Metric', 'Value' ), $w );
-		$this->table_row( array( 'Site', $this->enc( $d['site_name'] ) ), $w, false );
-		$this->table_row( array( 'Last Scan', $this->enc( $d['last_scan'] ) ), $w, true );
-		$this->table_row( array( 'Report Generated', $this->enc( $d['generated_at'] ) ), $w, false );
-		$score_str = null !== $d['score'] ? $d['score'] . ' / 100' : 'N/A — run a scan first';
-		$this->table_row( array( 'Compliance Score', $score_str ), $w, true );
-		$this->table_row( array( 'Plugins Assessed (CRA)', (string) count( $d['cra_rows'] ) ), $w, false );
-		$this->pdf->Ln( 5 );
-
-		// Risk breakdown.
-		$this->subsection_header( 'Risk Breakdown' );
+		$last = Erdo_CRAGuard_Scan_Engine::get_last_run();
+		$meta = array(
+			wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) . ' - ' . home_url( '/' ),
+			/* translators: %s: date and time */
+			$last ? sprintf( __( 'Scanned on %s', 'erdo-cra-compliance' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) strtotime( $last . ' UTC' ) ) ) : __( 'No scan yet', 'erdo-cra-compliance' ),
+		);
+		if ( '' !== $issuer ) {
+			/* translators: %s: agency or company name */
+			$meta[] = sprintf( __( 'Prepared by %s', 'erdo-cra-compliance' ), $issuer );
+		}
+		$this->pdf->MultiCell( 0, 5.5, $this->enc( implode( "\n", $meta ) ) );
 		$this->pdf->Ln( 2 );
-		$total  = count( $d['cra_rows'] );
-		$levels = array(
-			'high'    => array( 'HIGH', self::C_RED ),
-			'medium'  => array( 'MEDIUM', self::C_AMBER ),
-			'low'     => array( 'LOW', self::C_GREEN ),
-			'unknown' => array( 'UNKNOWN', self::C_GRAY ),
-		);
-		foreach ( $levels as $key => $meta ) {
-			$cnt = isset( $d['risk_counts'][ $key ] ) ? (int) $d['risk_counts'][ $key ] : 0;
-			$this->risk_bar_row( $meta[0], $cnt, $total, $meta[1] );
-		}
-		$this->pdf->Ln( 5 );
-
-		// Key findings.
-		$this->subsection_header( 'Key Findings' );
-		$this->pdf->Ln( 2 );
-		$findings = $this->build_key_findings();
-		if ( empty( $findings ) ) {
-			$this->body_text( 'No significant issues detected. Review the detailed sections for full analysis.' );
-		} else {
-			foreach ( $findings as $f ) {
-				$this->bullet_item( $f );
-			}
-		}
-
-		$this->add_page_footer();
-	}
-
-	/**
-	 * Render the CRA plugin risk assessment page(s).
-	 */
-	private function add_cra_section() {
-		$this->pdf->AddPage();
-		$d = $this->data;
-
-		$this->section_header( 'CRA ANALYSIS — PLUGIN RISK ASSESSMENT' );
-		$this->body_text( 'Risk levels are based on: time since last update, WordPress version compatibility, and PHP requirement. All active plugins were assessed against the WP.org metadata API.' );
-		$this->pdf->Ln( 3 );
-
-		if ( empty( $d['cra_rows'] ) ) {
-			$this->body_text( 'No CRA scan data available. Run a scan from the dashboard.' );
-			$this->add_page_footer();
-			return;
-		}
-
-		// Column widths in mm: Plugin, Version, Risk, then Key Finding.
-		$cols = array( 68, 18, 22, 62 );
-		$this->table_row_header( array( 'Plugin', 'Version', 'Risk', 'Key Finding' ), $cols );
-
-		$alt = false;
-		foreach ( $d['cra_rows'] as $row ) {
-			if ( $this->pdf->GetY() > 252 ) {
-				$this->add_page_footer();
-				$this->pdf->AddPage();
-				$this->section_header( 'CRA ANALYSIS (continued)' );
-				$this->table_row_header( array( 'Plugin', 'Version', 'Risk', 'Key Finding' ), $cols );
-				$alt = false;
-			}
-
-			$fd      = $row['findings_data'];
-			$name    = isset( $fd['plugin_name'] ) ? $fd['plugin_name'] : $row['plugin_slug'];
-			$version = isset( $fd['plugin_version'] ) ? $fd['plugin_version'] : '';
-			$reasons = isset( $fd['reasons'] ) ? $fd['reasons'] : array();
-			$finding = ! empty( $reasons ) ? $this->truncate( $reasons[0], 78 ) : 'No issues detected.';
-
-			$this->cra_table_row(
-				$this->enc( $this->truncate( $name, 34 ) ),
-				$this->enc( $this->truncate( $version, 9 ) ),
-				$row['risk_level'],
-				$this->enc( $finding ),
-				$cols,
-				$alt
-			);
-			$alt = ! $alt;
-		}
-
+		$this->pdf->SetDrawColor( ...$this->accent );
+		$this->pdf->SetLineWidth( 0.5 );
+		$y = $this->pdf->GetY();
+		$this->pdf->Line( self::LEFT, $y, self::LEFT + self::WIDTH, $y );
+		$this->pdf->Line( self::LEFT, $y + 1, self::LEFT + self::WIDTH, $y + 1 );
 		$this->pdf->Ln( 4 );
-		$this->text_color( self::C_GRAY );
-		$this->pdf->SetFont( 'Helvetica', 'I', 7 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->MultiCell(
-			self::CONTENT_W,
-			4,
-			'HIGH: 1+ critical signal detected (stale >2yr, WP lag >=2 major, or EOL PHP). ' .
-			'MEDIUM: 1+ moderate signal. LOW: no signals. UNKNOWN: no WP.org data.',
-			0,
-			'L'
-		);
-
-		$this->add_page_footer();
 	}
 
 	/**
-	 * Render the GDPR findings page.
+	 * Key figures and, if there is one, the AI summary.
+	 *
+	 * @param array[] $findings Open findings.
 	 */
-	private function add_gdpr_section() {
-		$this->pdf->AddPage();
-		$d = $this->data;
+	private function summary( array $findings ) {
+		$counts = array_count_values( wp_list_pluck( $findings, 'severity' ) );
+		$labels = Erdo_CRAGuard_Admin_View::severity_labels();
+		$parts  = array();
+		foreach ( array( 'critical', 'high', 'medium', 'low' ) as $severity ) {
+			$parts[] = $labels[ $severity ] . ': ' . ( isset( $counts[ $severity ] ) ? $counts[ $severity ] : 0 );
+		}
 
-		$this->section_header( 'GDPR ANALYSIS' );
+		$this->heading( __( 'Summary', 'erdo-cra-compliance' ) );
+		$this->text( __( 'Open findings', 'erdo-cra-compliance' ) . ' - ' . implode( '   ', $parts ) );
 
-		if ( empty( $d['gdpr_rows'] ) ) {
-			$this->body_text( 'No GDPR scan data available. Run a scan from the dashboard.' );
-			$this->add_page_footer();
+		$ai = get_option( Erdo_CRAGuard_Ai_Service::SUMMARY_OPTION );
+		if ( is_array( $ai ) && ! empty( $ai['text'] ) ) {
+			$this->text( $ai['text'] );
+			$this->text( isset( $ai['notice'] ) ? $ai['notice'] : '', 8, array( 90, 96, 104 ) );
+		}
+	}
+
+	/**
+	 * Score per framework.
+	 *
+	 * @param array $scores Scorer result.
+	 */
+	private function scores( array $scores ) {
+		$this->heading( __( 'Readiness', 'erdo-cra-compliance' ) );
+		foreach ( $scores['frameworks'] as $row ) {
+			$this->space( 12 );
+			$y = $this->pdf->GetY();
+			$this->pdf->SetFont( 'Helvetica', '', 10 );
+			$this->pdf->SetTextColor( 44, 51, 56 );
+			$this->pdf->Cell( 76, 7, $this->enc( $row['label'] ) );
+			$this->pdf->SetFillColor( 233, 236, 240 );
+			$this->pdf->Rect( self::LEFT + 78, $y + 2, 70, 3, 'F' );
+			if ( $row['score'] ) {
+				$this->pdf->SetFillColor( ...$this->accent );
+				$this->pdf->Rect( self::LEFT + 78, $y + 2, 70 * $row['score'] / 100, 3, 'F' );
+			}
+			$this->pdf->SetX( self::LEFT + 150 );
+			$this->pdf->Cell( 24, 7, null === $row['score'] ? '-' : $row['score'] . ' / 100', 0, 1, 'R' );
+		}
+		$this->pdf->Ln( 1 );
+		$this->text( Erdo_CRAGuard_Scorer::explain(), 8, array( 90, 96, 104 ) );
+	}
+
+	/**
+	 * Every open finding, grouped by framework.
+	 *
+	 * @param array[] $findings Open findings, most severe first.
+	 * @param array   $scores   Scorer result.
+	 */
+	private function findings( array $findings, array $scores ) {
+		$labels = Erdo_CRAGuard_Admin_View::severity_labels();
+		foreach ( $scores['frameworks'] as $fw => $row ) {
+			$this->heading( $row['label'] );
+			$shown = '';
+			$any   = false;
+			foreach ( $findings as $finding ) {
+				if ( $fw !== $finding['framework'] ) {
+					continue;
+				}
+				$any = true;
+				$this->space( 24 );
+				$y = $this->pdf->GetY();
+				$this->pdf->SetFillColor( ...self::COLORS[ $finding['severity'] ] );
+				$this->pdf->Rect( self::LEFT, $y + 0.8, 1.6, 4, 'F' );
+				$this->pdf->SetX( self::LEFT + 4 );
+				$this->pdf->SetFont( 'Helvetica', 'B', 10 );
+				$this->pdf->SetTextColor( 20, 35, 60 );
+				$this->pdf->MultiCell( self::WIDTH - 4, 5.5, $this->enc( $labels[ $finding['severity'] ] . ' - ' . $finding['title'] ), 0, 'L' );
+				if ( '' !== (string) $finding['details'] ) {
+					$this->text( $finding['details'], 9, array( 44, 51, 56 ), 4 );
+				}
+				// The fix belongs to the check; printing it once per group is enough.
+				$check = Erdo_CRAGuard_Check_Registry::get( $finding['check_id'] );
+				if ( $check && $shown !== $finding['check_id'] ) {
+					$this->text( __( 'How to fix it', 'erdo-cra-compliance' ) . ': ' . $check->get_fix(), 9, array( 44, 51, 56 ), 4 );
+					$this->text( $check->get_reference(), 8, array( 90, 96, 104 ), 4 );
+				}
+				$shown = $finding['check_id'];
+				$this->pdf->Ln( 2 );
+			}
+			if ( ! $any ) {
+				$this->text( __( 'No open findings.', 'erdo-cra-compliance' ) );
+			}
+		}
+	}
+
+	/**
+	 * Checks without a result, so a good score is never read as "all clear".
+	 *
+	 * @param array $scores Scorer result.
+	 */
+	private function unchecked( array $scores ) {
+		$statuses = ( new Erdo_CRAGuard_Findings_Store() )->get_check_statuses();
+		$lines    = array();
+		foreach ( Erdo_CRAGuard_Check_Registry::get_checks() as $id => $check ) {
+			if ( isset( $scores['frameworks'][ $check->get_framework() ], $statuses[ $id ] ) && 'not_checked' === $statuses[ $id ]['status'] ) {
+				$lines[] = '- ' . $check->get_title() . ': ' . $statuses[ $id ]['note'];
+			}
+		}
+		if ( $lines ) {
+			$this->heading( __( 'Could not be checked', 'erdo-cra-compliance' ) );
+			$this->text( implode( "\n", $lines ), 9 );
+		}
+	}
+
+	/**
+	 * Regulatory dates that apply.
+	 *
+	 * @param Erdo_CRAGuard_Site_Profile $profile Profile.
+	 */
+	private function dates( Erdo_CRAGuard_Site_Profile $profile ) {
+		$lines = array();
+		foreach ( Erdo_CRAGuard_Regulatory_Calendar::for_profile( $profile ) as $milestone ) {
+			$lines[] = Erdo_CRAGuard_Regulatory_Calendar::display_date( $milestone ) . ' - ' . $milestone['title'] . ' (' . $milestone['article'] . ')';
+		}
+		if ( $lines ) {
+			$this->heading( __( 'Dates', 'erdo-cra-compliance' ) );
+			$this->text( implode( "\n", $lines ), 9 );
+		}
+	}
+
+	// ── Drawing helpers ───────────────────────────────────────────────────────
+
+	/**
+	 * Section heading.
+	 *
+	 * @param string $title Title.
+	 */
+	private function heading( $title ) {
+		$this->space( 30 );
+		$this->pdf->Ln( 5 );
+		$this->pdf->SetFont( 'Times', '', 17 );
+		$this->pdf->SetTextColor( ...$this->accent );
+		$this->pdf->MultiCell( 0, 8, $this->enc( $title ), 0, 'L' );
+		$this->pdf->Ln( 1 );
+	}
+
+	/**
+	 * Paragraph.
+	 *
+	 * @param string $text   Text.
+	 * @param int    $size   Font size.
+	 * @param int[]  $color  RGB.
+	 * @param int    $indent Left indent in mm.
+	 */
+	private function text( $text, $size = 10, array $color = array( 44, 51, 56 ), $indent = 0 ) {
+		if ( '' === trim( (string) $text ) ) {
 			return;
 		}
-
-		$gf      = $d['gdpr_rows'][0]['findings_data'];
-		$scripts = isset( $gf['third_party_scripts'] ) ? $gf['third_party_scripts'] : array();
-		$forms   = isset( $gf['form_plugins'] ) ? $gf['form_plugins'] : array();
-		$consent = isset( $gf['consent_plugin'] ) ? $gf['consent_plugin'] : array();
-		$summary = isset( $gf['summary'] ) ? $gf['summary'] : array();
-
-		// 1. Third-party scripts.
-		$this->subsection_header( '1. Third-Party Services' );
+		$this->pdf->SetFont( 'Helvetica', '', $size );
+		$this->pdf->SetTextColor( ...$color );
+		$this->pdf->SetX( self::LEFT + $indent );
+		$this->pdf->SetLeftMargin( self::LEFT + $indent );
+		$this->pdf->MultiCell( self::WIDTH - $indent, $size * 0.5, $this->enc( $text ), 0, 'L' );
+		$this->pdf->SetLeftMargin( self::LEFT );
 		$this->pdf->Ln( 1 );
-		if ( empty( $scripts ) ) {
-			$this->body_text( 'No third-party tracking or analytics services detected in registered scripts.' );
-		} else {
-			$sw = array( 48, 115 );
-			$this->table_row_header( array( 'Service', 'Script Handle' ), $sw );
-			$alt = false;
-			foreach ( $scripts as $s ) {
-				$svc    = isset( $s['service'] ) ? $s['service'] : 'unknown';
-				$handle = isset( $s['handle'] ) ? $s['handle'] : '';
-				$this->table_row(
-					array( $this->enc( $svc ), $this->enc( $this->truncate( $handle, 60 ) ) ),
-					$sw,
-					$alt
-				);
-				$alt = ! $alt;
-			}
-		}
-		$this->pdf->Ln( 5 );
-
-		// 2. Form plugins.
-		$this->subsection_header( '2. Form Plugins (Personal Data)' );
-		$this->pdf->Ln( 1 );
-		if ( empty( $forms ) ) {
-			$this->body_text( 'No known form plugins detected.' );
-		} else {
-			foreach ( $forms as $fp ) {
-				$name = isset( $fp['name'] ) ? $fp['name'] : ( isset( $fp['slug'] ) ? $fp['slug'] : 'Unknown' );
-				$this->bullet_item( $this->enc( $name ) . ' — verify GDPR consent checkboxes are active on all forms.' );
-			}
-		}
-		$this->pdf->Ln( 5 );
-
-		// 3. Consent mechanism.
-		$this->subsection_header( '3. Cookie Consent Mechanism' );
-		$this->pdf->Ln( 1 );
-		$is_detected = isset( $consent['detected'] ) ? (bool) $consent['detected'] : false;
-		if ( $is_detected ) {
-			$plugin_name = isset( $consent['plugin'] ) ? $consent['plugin'] : 'unknown';
-			$this->colored_notice( 'Consent plugin detected: ' . $this->enc( $plugin_name ), self::C_GREEN );
-		} else {
-			$this->colored_notice( 'No cookie consent plugin found. GDPR requires informed consent before setting non-essential cookies.', self::C_RED );
-		}
-		$this->pdf->Ln( 5 );
-
-		// 4. Summary.
-		$this->subsection_header( '4. Summary' );
-		$this->pdf->Ln( 1 );
-		if ( empty( $summary ) ) {
-			$this->body_text( 'No summary data available.' );
-		} else {
-			foreach ( $summary as $msg ) {
-				$this->bullet_item( $this->enc( $msg ) );
-			}
-		}
-
-		$this->add_page_footer();
 	}
 
 	/**
-	 * Render the recommendations and action plan page.
-	 */
-	private function add_recommendations() {
-		$this->pdf->AddPage();
-		$d = $this->data;
-
-		$this->section_header( 'RECOMMENDATIONS & ACTION PLAN' );
-		$this->body_text( 'Prioritised action items based on scan findings. Resolve CRITICAL items before the CRA Article 14 deadline.' );
-		$this->pdf->Ln( 3 );
-
-		// Build prioritised items.
-		$items = array();
-
-		$high_names = array();
-		foreach ( $d['cra_rows'] as $row ) {
-			if ( 'high' === $row['risk_level'] ) {
-				$n            = isset( $row['findings_data']['plugin_name'] )
-					? $row['findings_data']['plugin_name']
-					: $row['plugin_slug'];
-				$high_names[] = $n;
-			}
-		}
-
-		if ( ! empty( $high_names ) ) {
-			$items[] = array(
-				'priority' => 'CRITICAL',
-				'color'    => self::C_RED,
-				'text'     => 'Update or replace HIGH-risk plugins: ' .
-					implode( ', ', array_map( array( $this, 'enc' ), $high_names ) ) .
-					'. CRA Article 13 requires operators to use actively maintained components.',
-			);
-		}
-
-		$gf      = ! empty( $d['gdpr_rows'] ) ? $d['gdpr_rows'][0]['findings_data'] : array();
-		$consent = isset( $gf['consent_plugin']['detected'] ) ? (bool) $gf['consent_plugin']['detected'] : true;
-
-		if ( ! $consent ) {
-			$items[] = array(
-				'priority' => 'HIGH',
-				'color'    => self::C_RED,
-				'text'     => 'Install a cookie consent plugin (Cookiebot, Complianz, Real Cookie Banner) to comply with GDPR Art. 7 and ePrivacy Directive.',
-			);
-		}
-
-		$items[] = array(
-			'priority' => 'HIGH',
-			'color'    => self::C_AMBER,
-			'text'     => 'If you distribute software (plugins, themes, apps): publish a coordinated vulnerability disclosure policy and a security contact (CRA Annex I Part II, required from ' . self::milestone_date( 'cra_full_application' ) . '), and be ready to report actively exploited vulnerabilities within 24 hours (CRA Article 14, in force since ' . self::milestone_date( 'cra_reporting' ) . '). Generate a policy in Erdo CRA Compliance > Developer Tools.',
-		);
-
-		$items[] = array(
-			'priority' => 'MEDIUM',
-			'color'    => self::C_AMBER,
-			'text'     => 'Verify security.txt is live at ' . trailingslashit( $d['site_url'] ) . '.well-known/security.txt and update the Expires field annually.',
-		);
-
-		$items[] = array(
-			'priority' => 'MEDIUM',
-			'color'    => self::C_AMBER,
-			'text'     => 'Review the EU Declaration of Conformity template for products in scope of the CRA. CE marking is required for products placed on the market from ' . self::milestone_date( 'cra_full_application' ) . '.',
-		);
-
-		$items[] = array(
-			'priority' => 'LOW',
-			'color'    => self::C_GREEN,
-			'text'     => 'Keep the SBOM up to date after major plugin/theme changes. REST endpoint: ' .
-				trailingslashit( $d['site_url'] ) . 'wp-json/erdo-craguard/v1/sbom',
-		);
-
-		$items[] = array(
-			'priority' => 'LOW',
-			'color'    => self::C_GREEN,
-			'text'     => 'Schedule weekly automated scans via Erdo CRA Compliance > Settings to monitor compliance drift.',
-		);
-
-		foreach ( $items as $item ) {
-			$this->recommendation_row( $item['priority'], $item['color'], $this->enc( $item['text'] ) );
-			$this->pdf->Ln( 3 );
-		}
-
-		// Deadline box.
-		$this->pdf->Ln( 3 );
-		$box_y = $this->pdf->GetY();
-		$this->fill( array( 255, 245, 245 ) );
-		$this->draw_color( self::C_RED );
-		$this->pdf->Rect( self::MARGIN, $box_y, self::CONTENT_W, 22, 'DF' );
-		$this->text_color( self::C_RED );
-		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
-		$this->pdf->SetXY( self::MARGIN + 4, $box_y + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 5, 'CRA COMPLIANCE DEADLINES', 0, 1 );
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetX( self::MARGIN + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 4, $this->enc( self::milestone_date( 'cra_reporting' ) . '  —  Manufacturers report exploited vulnerabilities and incidents (CRA Art. 14)' ), 0, 1 );
-		$this->pdf->SetX( self::MARGIN + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 4, $this->enc( self::milestone_date( 'cra_full_application' ) . '  —  Full CRA application: essential requirements, CE marking (Art. 71)' ), 0, 1 );
-
-		// Legal disclaimer.
-		$this->pdf->Ln( 5 );
-		$this->text_color( self::C_GRAY );
-		$this->pdf->SetFont( 'Helvetica', 'I', 7 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->MultiCell(
-			self::CONTENT_W,
-			3.5,
-			'Disclaimer: This report is generated by automated analysis and does not constitute legal advice. ' .
-			'Compliance assessments should be reviewed by a qualified legal or compliance professional before making regulatory decisions. ' .
-			'Generated by Erdo CRA Compliance v' . ERDO_CRAGUARD_VERSION . '.',
-			0,
-			'L'
-		);
-
-		$this->add_page_footer();
-	}
-
-	// ── Drawing helpers ──────────────────────────────────────────────────
-
-	/**
-	 * Draw a full-width navy section title band.
+	 * Start a new page if less than this is left.
 	 *
-	 * @param string $title Section title text.
+	 * @param float $height Height in mm.
 	 */
-	private function section_header( $title ) {
-		$this->fill( self::C_NAVY );
-		$this->pdf->Rect( self::MARGIN, $this->pdf->GetY(), self::CONTENT_W, 10, 'F' );
-		$this->text_color( self::C_WHITE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 10 );
-		$this->pdf->SetX( self::MARGIN + 4 );
-		$this->pdf->Cell( self::CONTENT_W - 8, 10, $title, 0, 1 );
-		$this->reset_colors();
-		$this->pdf->Ln( 3 );
-	}
-
-	/**
-	 * Draw a subsection title with an underline rule.
-	 *
-	 * @param string $title Subsection title text.
-	 */
-	private function subsection_header( $title ) {
-		$this->text_color( self::C_NAVY );
-		$this->pdf->SetFont( 'Helvetica', 'B', 10 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( self::CONTENT_W, 6, $title, 0, 1 );
-		$y = $this->pdf->GetY();
-		$this->draw_color( self::C_BLUE );
-		$this->pdf->Line( self::MARGIN, $y, self::MARGIN + self::CONTENT_W, $y );
-		$this->pdf->Ln( 2 );
-		$this->reset_colors();
-	}
-
-	/**
-	 * Render a wrapped paragraph of body text.
-	 *
-	 * @param string $text Paragraph text.
-	 */
-	private function body_text( $text ) {
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 9 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->MultiCell( self::CONTENT_W, 5, $text, 0, 'L' );
-	}
-
-	/**
-	 * Render a single bulleted line item.
-	 *
-	 * @param string $text Item text.
-	 */
-	private function bullet_item( $text ) {
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 9 );
-		$this->pdf->SetX( self::MARGIN + 3 );
-		$this->pdf->Cell( 5, 5, chr( 149 ), 0, 0 );
-		$this->pdf->MultiCell( self::CONTENT_W - 8, 5, $text, 0, 'L' );
-	}
-
-	/**
-	 * Render a navy table header row.
-	 *
-	 * @param array $cells   Header cell labels.
-	 * @param array $widths  Column widths in mm, matched by index to $cells.
-	 */
-	private function table_row_header( $cells, $widths ) {
-		$this->fill( self::C_NAVY );
-		$this->text_color( self::C_WHITE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 8 );
-		$this->pdf->SetX( self::MARGIN );
-		foreach ( $cells as $i => $cell ) {
-			$w = isset( $widths[ $i ] ) ? $widths[ $i ] : 40;
-			$this->pdf->Cell( $w, 7, $cell, 1, 0, 'L', true );
+	private function space( $height ) {
+		if ( $this->pdf->GetY() + $height > $this->pdf->GetPageHeight() - 22 ) {
+			$this->pdf->AddPage();
 		}
-		$this->pdf->Ln();
-		$this->reset_colors();
 	}
 
 	/**
-	 * Render a plain data row, optionally shaded for zebra striping.
+	 * UTF-8 to the encoding of FPDF's core fonts.
 	 *
-	 * @param array $cells   Cell values.
-	 * @param array $widths  Column widths in mm, matched by index to $cells.
-	 * @param bool  $alt     Whether to use the alternate (shaded) background.
+	 * @param string $text UTF-8 text.
+	 * @return string
 	 */
-	private function table_row( $cells, $widths, $alt = false ) {
-		$bg = $alt ? self::C_SILVER : self::C_WHITE;
-		$this->fill( $bg );
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetX( self::MARGIN );
-		foreach ( $cells as $i => $cell ) {
-			$w = isset( $widths[ $i ] ) ? $widths[ $i ] : 40;
-			$this->pdf->Cell( $w, 6, $cell, 1, 0, 'L', true );
+	private function enc( $text ) {
+		$text = html_entity_decode( (string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		if ( function_exists( 'mb_convert_encoding' ) && mb_convert_encoding( mb_convert_encoding( $text, 'Windows-1252', 'UTF-8' ), 'UTF-8', 'Windows-1252' ) === $text ) {
+			return mb_convert_encoding( $text, 'Windows-1252', 'UTF-8' );
 		}
-		$this->pdf->Ln();
-		$this->reset_colors();
-	}
-
-	/**
-	 * Render one row of the CRA plugin risk table, with a colored risk cell.
-	 *
-	 * @param string $name       Plugin display name.
-	 * @param string $version    Plugin version string.
-	 * @param string $risk_level One of 'high', 'medium', 'low', 'unknown'.
-	 * @param string $finding    Truncated top finding text.
-	 * @param array  $cols       Column widths in mm.
-	 * @param bool   $alt        Whether to use the alternate (shaded) background.
-	 */
-	private function cra_table_row( $name, $version, $risk_level, $finding, $cols, $alt = false ) {
-		$risk_colors = array(
-			'high'    => self::C_RED,
-			'medium'  => self::C_AMBER,
-			'low'     => self::C_GREEN,
-			'unknown' => self::C_GRAY,
-		);
-		$rc          = isset( $risk_colors[ $risk_level ] ) ? $risk_colors[ $risk_level ] : self::C_GRAY;
-		$bg          = $alt ? self::C_SILVER : self::C_WHITE;
-
-		$this->fill( $bg );
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( $cols[0], 6, $name, 1, 0, 'L', true );
-		$this->pdf->Cell( $cols[1], 6, $version, 1, 0, 'C', true );
-
-		$this->fill( $rc );
-		$this->text_color( self::C_WHITE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 7 );
-		$this->pdf->Cell( $cols[2], 6, strtoupper( $risk_level ), 1, 0, 'C', true );
-
-		$this->text_color( self::C_DARK );
-		$this->fill( $bg );
-		$this->pdf->SetFont( 'Helvetica', '', 7 );
-		$this->pdf->Cell( $cols[3], 6, $finding, 1, 1, 'L', true );
-		$this->reset_colors();
-	}
-
-	/**
-	 * Render one labeled horizontal bar in the risk breakdown chart.
-	 *
-	 * @param string $label Row label (e.g. "HIGH").
-	 * @param int    $count Count for this risk level.
-	 * @param int    $total Total plugins assessed, for the bar fill ratio.
-	 * @param array  $color RGB triple for the filled portion of the bar.
-	 */
-	private function risk_bar_row( $label, $count, $total, $color ) {
-		$bar_w  = self::CONTENT_W - 45 - 18;
-		$filled = $total > 0 ? (int) round( ( $count / $total ) * $bar_w ) : 0;
-
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', 'B', 9 );
-		$this->pdf->SetX( self::MARGIN );
-		$this->pdf->Cell( 45, 7, $label, 0, 0 );
-
-		$bar_y = $this->pdf->GetY() + 1;
-		$this->fill( self::C_SILVER );
-		$this->pdf->Rect( self::MARGIN + 45, $bar_y, $bar_w, 5, 'F' );
-
-		if ( $filled > 0 ) {
-			$this->fill( $color );
-			$this->pdf->Rect( self::MARGIN + 45, $bar_y, $filled, 5, 'F' );
+		// Letter by letter, so one "ş" does not also cost the text its "ü".
+		$out = '';
+		foreach ( preg_split( '//u', $text, -1, PREG_SPLIT_NO_EMPTY ) as $char ) {
+			$converted = function_exists( 'mb_convert_encoding' ) ? mb_convert_encoding( $char, 'Windows-1252', 'UTF-8' ) : '?';
+			$out      .= '?' === $converted && '?' !== $char ? self::ascii( $char ) : $converted;
 		}
-
-		$this->text_color( $color );
-		$this->pdf->SetFont( 'Helvetica', 'B', 9 );
-		$this->pdf->SetXY( self::MARGIN + 45 + $bar_w + 3, $this->pdf->GetY() );
-		$this->pdf->Cell( 15, 7, (string) $count, 0, 1 );
-		$this->reset_colors();
-	}
-
-	/**
-	 * Render one prioritized recommendation row with a colored priority badge.
-	 *
-	 * @param string $priority Priority label (e.g. "CRITICAL", "HIGH").
-	 * @param array  $color    RGB triple for the priority badge.
-	 * @param string $text     Recommendation body text.
-	 */
-	private function recommendation_row( $priority, $color, $text ) {
-		$y = $this->pdf->GetY();
-		$this->fill( $color );
-		$this->pdf->Rect( self::MARGIN, $y, 22, 7, 'F' );
-		$this->text_color( self::C_WHITE );
-		$this->pdf->SetFont( 'Helvetica', 'B', 7 );
-		$this->pdf->SetXY( self::MARGIN, $y );
-		$this->pdf->Cell( 22, 7, $priority, 0, 0, 'C' );
-		$this->reset_colors();
-
-		$this->text_color( self::C_DARK );
-		$this->pdf->SetFont( 'Helvetica', '', 8 );
-		$this->pdf->SetXY( self::MARGIN + 25, $y );
-		$this->pdf->MultiCell( self::CONTENT_W - 25, 5, $text, 0, 'L' );
-	}
-
-	/**
-	 * Render a colored callout bar (e.g. consent status).
-	 *
-	 * @param string $text  Notice text.
-	 * @param array  $color RGB triple for the accent bar and text.
-	 */
-	private function colored_notice( $text, $color ) {
-		$y = $this->pdf->GetY();
-		$this->fill( $color );
-		$this->pdf->Rect( self::MARGIN, $y, 3, 8, 'F' );
-		$this->fill( self::C_SILVER );
-		$this->pdf->Rect( self::MARGIN + 3, $y, self::CONTENT_W - 3, 8, 'F' );
-		$this->text_color( $color );
-		$this->pdf->SetFont( 'Helvetica', 'B', 9 );
-		$this->pdf->SetXY( self::MARGIN + 7, $y + 1 );
-		$this->pdf->Cell( self::CONTENT_W - 10, 6, $text, 0, 1 );
-		$this->reset_colors();
-	}
-
-	/**
-	 * Draw the footer rule, plugin version, and page number on the current page.
-	 */
-	private function add_page_footer() {
-		$this->text_color( self::C_GRAY );
-		$this->draw_color( array( 203, 213, 225 ) );
-		$this->pdf->SetFont( 'Helvetica', '', 7 );
-		$y = 282;
-		$this->pdf->Line( self::MARGIN, $y, self::PAGE_W - self::MARGIN, $y );
-		$this->pdf->SetXY( self::MARGIN, $y + 2 );
-		$this->pdf->Cell( 85, 4, 'Erdo CRA Compliance v' . ERDO_CRAGUARD_VERSION . '  |  erdo-cra-compliance', 0, 0 );
-		$this->pdf->Cell( 85, 4, $this->enc( get_bloginfo( 'name' ) ) . '  |  Page ' . $this->pdf->PageNo(), 0, 0, 'R' );
-		$this->reset_colors();
-	}
-
-	// ── Key findings ─────────────────────────────────────────────────────
-
-	/**
-	 * Build the short list of headline findings shown on the summary page.
-	 *
-	 * @return string[] Human-readable finding strings.
-	 */
-	private function build_key_findings() {
-		$out = array();
-		$d   = $this->data;
-		$h   = (int) $d['risk_counts']['high'];
-		$m   = (int) $d['risk_counts']['medium'];
-
-		if ( $h > 0 ) {
-			$out[] = $h . ' plugin(s) rated HIGH risk — immediate action required under CRA Article 13.';
-		}
-		if ( $m > 0 ) {
-			$out[] = $m . ' plugin(s) rated MEDIUM risk — monitor and plan updates within 90 days.';
-		}
-		if ( null === $d['score'] ) {
-			$out[] = 'No scan data available. Run a scan to generate compliance findings.';
-			return $out;
-		}
-
-		if ( ! empty( $d['gdpr_rows'] ) ) {
-			$gf      = $d['gdpr_rows'][0]['findings_data'];
-			$scripts = isset( $gf['third_party_scripts'] ) ? $gf['third_party_scripts'] : array();
-			$consent = isset( $gf['consent_plugin']['detected'] ) ? (bool) $gf['consent_plugin']['detected'] : true;
-
-			if ( ! empty( $scripts ) && ! $consent ) {
-				$out[] = count( $scripts ) . ' third-party service(s) without a cookie consent mechanism.';
-			} elseif ( ! empty( $scripts ) ) {
-				$out[] = count( $scripts ) . ' third-party service(s) detected — consent mechanism is in place.';
-			}
-			if ( ! $consent ) {
-				$out[] = 'No cookie consent plugin found — required before collecting analytics or marketing data.';
-			}
-		}
-
-		if ( empty( $out ) ) {
-			$out[] = 'Compliance score: ' . $d['score'] . '/100 — no major issues detected. Continue monitoring.';
-		}
-
 		return $out;
 	}
 
-	// ── Utility ──────────────────────────────────────────────────────────
-
 	/**
-	 * Convert UTF-8 to ISO-8859-1 (FPDF built-in font encoding).
+	 * Closest ASCII for a character Windows-1252 lacks.
 	 *
-	 * @param string $str Source string, assumed UTF-8.
-	 * @return string ISO-8859-1 encoded string, or '' if $str isn't a string.
-	 */
-	private function enc( $str ) {
-		if ( ! is_string( $str ) ) {
-			return '';
-		}
-		if ( function_exists( 'mb_convert_encoding' ) ) {
-			return mb_convert_encoding( $str, 'ISO-8859-1', 'UTF-8' );
-		}
-		$converted = iconv( 'UTF-8', 'ISO-8859-1//TRANSLIT', $str );
-		return $converted ? $converted : $str;
-	}
-
-	/**
-	 * Truncate a string to a maximum length, appending a period if cut.
-	 *
-	 * @param string $str Source string.
-	 * @param int    $max Maximum length in characters.
-	 * @return string Truncated string.
-	 */
-	private function truncate( $str, $max ) {
-		if ( ! is_string( $str ) || mb_strlen( $str ) <= $max ) {
-			return (string) $str;
-		}
-		return mb_substr( $str, 0, $max - 1 ) . '.';
-	}
-
-	/**
-	 * Set the FPDF fill color.
-	 *
-	 * @param array $c RGB triple.
-	 */
-	private function fill( array $c ) {
-		$this->pdf->SetFillColor( $c[0], $c[1], $c[2] );
-	}
-
-	/**
-	 * Set the FPDF text color.
-	 *
-	 * @param array $c RGB triple.
-	 */
-	private function text_color( array $c ) {
-		$this->pdf->SetTextColor( $c[0], $c[1], $c[2] );
-	}
-
-	/**
-	 * Set the FPDF line/border draw color.
-	 *
-	 * @param array $c RGB triple.
-	 */
-	private function draw_color( array $c ) {
-		$this->pdf->SetDrawColor( $c[0], $c[1], $c[2] );
-	}
-
-	/**
-	 * Reset fill, text, and draw colors to the default palette.
-	 */
-	private function reset_colors() {
-		$this->pdf->SetFillColor( 255, 255, 255 );
-		$this->pdf->SetTextColor( 30, 41, 59 );
-		$this->pdf->SetDrawColor( 203, 213, 225 );
-	}
-
-	/**
-	 * English display date of a verified regulatory milestone.
-	 *
-	 * @param string $id Milestone id from Erdo_CRAGuard_Regulatory_Calendar.
+	 * @param string $char Character.
 	 * @return string
 	 */
-	private static function milestone_date( $id ) {
-		$milestone = Erdo_CRAGuard_Regulatory_Calendar::get( $id );
-		return $milestone ? gmdate( 'F j, Y', Erdo_CRAGuard_Regulatory_Calendar::timestamp( $milestone ) ) : '';
+	private static function ascii( $char ) {
+		$map = array(
+			'→' => '->',
+			'≤' => '<=',
+			'≥' => '>=',
+			'ı' => 'i',
+			'İ' => 'I',
+		);
+		if ( isset( $map[ $char ] ) ) {
+			return $map[ $char ];
+		}
+		$plain = remove_accents( $char );
+		return preg_match( '/^[\x20-\x7e]+$/', $plain ) ? $plain : '?';
 	}
 }

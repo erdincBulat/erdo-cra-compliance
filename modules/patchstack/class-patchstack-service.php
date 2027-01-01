@@ -155,51 +155,6 @@ class Erdo_CRAGuard_Patchstack_Service {
 	}
 
 	/**
-	 * Version 1 compatibility: scan active plugins and write rows the v1 screens read.
-	 *
-	 * @param array $plugins List of [ slug, version, name ].
-	 * @return array Result rows in the v1 shape.
-	 */
-	public function scan_plugins( array $plugins ) {
-		$results = array();
-
-		foreach ( $plugins as $plugin ) {
-			$slug    = isset( $plugin['slug'] ) ? $plugin['slug'] : '';
-			$version = isset( $plugin['version'] ) ? $plugin['version'] : '';
-			$name    = isset( $plugin['name'] ) ? $plugin['name'] : $slug;
-
-			$lookup = $this->lookup( 'plugin', $slug, $version );
-			if ( 'ok' !== $lookup['status'] ) {
-				continue;
-			}
-
-			foreach ( $lookup['vulns'] as $vuln ) {
-				$results[] = array(
-					'plugin_slug' => $slug,
-					'risk_level'  => self::v1_risk_level( $vuln ),
-					'findings'    => array(
-						'plugin_name'    => $name,
-						'plugin_version' => $version,
-						'vuln_id'        => $vuln['id'],
-						'vuln_title'     => $vuln['title'],
-						'cve'            => implode( ', ', $vuln['cve'] ),
-						'cvss'           => $vuln['cvss'],
-						'fixed_in'       => $vuln['fixed_in'],
-						'patched'        => '' !== $vuln['fixed_in'],
-						'references'     => '' !== $vuln['url'] ? array( $vuln['url'] ) : array(),
-						'reasons'        => array( $vuln['title'] ),
-						'score'          => null === $vuln['cvss'] ? 0 : (int) round( $vuln['cvss'] * 10 ),
-					),
-				);
-			}
-		}
-
-		$this->save_v1_results( $results );
-
-		return $results;
-	}
-
-	/**
 	 * Send an authenticated GET request.
 	 *
 	 * @param string $path Path below API_BASE.
@@ -262,22 +217,6 @@ class Erdo_CRAGuard_Patchstack_Service {
 	}
 
 	/**
-	 * Version 1 risk level (high/medium/low) for the legacy rows.
-	 *
-	 * @param array $vuln Normalised advisory.
-	 * @return string
-	 */
-	private static function v1_risk_level( array $vuln ) {
-		if ( null === $vuln['cvss'] ) {
-			return 'high';
-		}
-		if ( $vuln['cvss'] >= 7.0 ) {
-			return 'high';
-		}
-		return $vuln['cvss'] >= 4.0 ? 'medium' : 'low';
-	}
-
-	/**
 	 * Human-readable message for an HTTP status.
 	 *
 	 * @param int $code HTTP status.
@@ -313,38 +252,5 @@ class Erdo_CRAGuard_Patchstack_Service {
 			'message' => $message,
 			'code'    => (int) $code,
 		);
-	}
-
-	/**
-	 * Replace the v1 "patchstack" rows in the legacy scan_results table.
-	 *
-	 * @param array $results v1-shaped rows.
-	 */
-	private function save_v1_results( array $results ) {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-		$now   = current_time( 'mysql' );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->delete( $table, array( 'scan_type' => 'patchstack' ), array( '%s' ) );
-
-		foreach ( $results as $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->insert(
-				$table,
-				array(
-					'scan_type'   => 'patchstack',
-					'plugin_slug' => $result['plugin_slug'],
-					'risk_level'  => $result['risk_level'],
-					'findings'    => wp_json_encode( $result['findings'] ),
-					'scanned_at'  => $now,
-				),
-				array( '%s', '%s', '%s', '%s', '%s' )
-			);
-		}
-
-		update_option( 'erdo_craguard_last_patchstack_scan_at', $now );
-		update_option( 'erdo_craguard_patchstack_vuln_count', count( $results ) );
 	}
 }

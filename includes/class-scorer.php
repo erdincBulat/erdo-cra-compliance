@@ -15,8 +15,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every applicable framework starts at 100. Each open finding deducts
  * points by severity; one check can deduct at most CHECK_CAP so a single
  * problem with many subjects (e.g. 30 stale plugins) can't zero a
- * framework on its own. Dismissed and informational findings deduct
- * nothing. Every deduction is returned, so the UI can answer "why 62?".
+ * framework on its own. All low findings of a framework together deduct at
+ * most 12 points and all medium ones at most 30, because every standard
+ * WordPress has some: without these caps an ordinary site scored 8 out of
+ * 100, which hid the one or two findings that mattered. Dismissed and
+ * informational findings deduct nothing. Every deduction is returned, so
+ * the UI can answer "why 62?".
  *
  * Checks that could not run deduct nothing but are counted, and a
  * framework with any of them is marked partial — the score never implies
@@ -41,6 +45,16 @@ class Erdo_CRAGuard_Scorer {
 	 * Maximum points one check can deduct.
 	 */
 	const CHECK_CAP = 40;
+
+	/**
+	 * Maximum points all findings of one severity can deduct per framework.
+	 *
+	 * @var array<string, int>
+	 */
+	const SEVERITY_CAPS = array(
+		'medium' => 30,
+		'low'    => 12,
+	);
 
 	/**
 	 * Calculate scores from stored findings and check statuses.
@@ -118,6 +132,9 @@ class Erdo_CRAGuard_Scorer {
 				continue; // Nothing verified yet: no score rather than a fake 100.
 			}
 
+			$frameworks[ $fw_id ]['deductions'] = self::cap_severities( $fw['deductions'] );
+
+			$fw       = $frameworks[ $fw_id ];
 			$deducted = array_sum( wp_list_pluck( $fw['deductions'], 'points' ) );
 
 			$frameworks[ $fw_id ]['score']   = max( 0, 100 - $deducted );
@@ -129,6 +146,45 @@ class Erdo_CRAGuard_Scorer {
 			'overall'    => empty( $scores ) ? null : (int) round( array_sum( $scores ) / count( $scores ) ),
 			'frameworks' => $frameworks,
 		);
+	}
+
+	/**
+	 * The calculation in plain words, for the screens and the report.
+	 *
+	 * @return string
+	 */
+	public static function explain() {
+		return sprintf(
+			/* translators: 1-4: points per severity, 5: cap for medium findings, 6: cap for low findings */
+			__( 'Each set of rules starts at 100. An open finding takes off %1$d points if critical, %2$d if high, %3$d if medium and %4$d if low. All medium findings together take off at most %5$d, all low ones at most %6$d. Checks that could not run take off nothing and are listed separately.', 'erdo-cra-compliance' ),
+			self::PENALTIES['critical'],
+			self::PENALTIES['high'],
+			self::PENALTIES['medium'],
+			self::PENALTIES['low'],
+			self::SEVERITY_CAPS['medium'],
+			self::SEVERITY_CAPS['low']
+		);
+	}
+
+	/**
+	 * Apply SEVERITY_CAPS to a framework's deductions.
+	 *
+	 * @param array[] $deductions Deductions.
+	 * @return array[] Deductions that still count.
+	 */
+	private static function cap_severities( array $deductions ) {
+		$left = self::SEVERITY_CAPS;
+		$out  = array();
+		foreach ( $deductions as $row ) {
+			if ( isset( $left[ $row['severity'] ] ) ) {
+				$row['points']             = min( $row['points'], $left[ $row['severity'] ] );
+				$left[ $row['severity'] ] -= $row['points'];
+			}
+			if ( $row['points'] > 0 ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
 	}
 
 	/**

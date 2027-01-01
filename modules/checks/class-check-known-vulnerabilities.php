@@ -88,13 +88,7 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 			return Erdo_CRAGuard_Check_Result::not_checked( __( 'No vulnerability database is enabled. Turn on WPVulnerability or add a Patchstack API key in the settings.', 'erdo-cra-compliance' ) );
 		}
 
-		$components = array();
-		foreach ( Erdo_CRAGuard_Environment::get_installed_plugins() as $plugin ) {
-			$components[] = array_merge( $plugin, array( 'type' => 'plugin' ) );
-		}
-		foreach ( Erdo_CRAGuard_Environment::get_installed_themes() as $theme ) {
-			$components[] = array_merge( $theme, array( 'type' => 'theme' ) );
-		}
+		$components = self::components();
 
 		$notes = array();
 		foreach ( $sources as $source ) {
@@ -112,6 +106,33 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 		}
 
 		return Erdo_CRAGuard_Check_Result::not_checked( implode( ' ', $notes ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param float $deadline microtime( true ) after which to stop.
+	 * @return bool
+	 */
+	public function prepare( $deadline ) {
+		$sources = Erdo_CRAGuard_Vuln_Source::available_sources();
+		return empty( $sources ) || $sources[0]->warm( self::components(), $deadline );
+	}
+
+	/**
+	 * Installed plugins and themes.
+	 *
+	 * @return array[]
+	 */
+	private static function components() {
+		$components = array();
+		foreach ( Erdo_CRAGuard_Environment::get_installed_plugins() as $plugin ) {
+			$components[] = array_merge( $plugin, array( 'type' => 'plugin' ) );
+		}
+		foreach ( Erdo_CRAGuard_Environment::get_installed_themes() as $theme ) {
+			$components[] = array_merge( $theme, array( 'type' => 'theme' ) );
+		}
+		return $components;
 	}
 
 	/**

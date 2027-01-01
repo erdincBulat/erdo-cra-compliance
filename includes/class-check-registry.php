@@ -58,6 +58,8 @@ class Erdo_CRAGuard_Check_Registry {
 		'Erdo_CRAGuard_Check_A11y_Statement',
 		// Consumer law / e-commerce.
 		'Erdo_CRAGuard_Check_Withdrawal_Function',
+		'Erdo_CRAGuard_Check_Guarantee_Notice',
+		'Erdo_CRAGuard_Check_Product_Safety_Info',
 		'Erdo_CRAGuard_Check_Shop_Legal_Pages',
 		'Erdo_CRAGuard_Check_Price_Display',
 		// AI Act.

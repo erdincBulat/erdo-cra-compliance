@@ -60,6 +60,20 @@ abstract class Erdo_CRAGuard_Check {
 	abstract public function run();
 
 	/**
+	 * Slow groundwork to finish before run(), such as caching one remote
+	 * lookup per installed plugin. The scan queue calls this again in later
+	 * steps until it returns true, so a check never has to fit more requests
+	 * into one PHP request than the server's time limit allows. Make at least
+	 * one unit of progress per call, then stop once the deadline has passed.
+	 *
+	 * @param float $deadline microtime( true ) after which to stop.
+	 * @return bool True when the check is ready to run.
+	 */
+	public function prepare( $deadline ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- default implementation; subclasses use it.
+		return true;
+	}
+
+	/**
 	 * Legal reference, e.g. "NIS2 Art. 21(2)(h)". Empty if none.
 	 *
 	 * @return string

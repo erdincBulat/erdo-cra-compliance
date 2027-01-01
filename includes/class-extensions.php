@@ -19,13 +19,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     erdo_craguard_has_feature             (bool, string $feature) — see has_feature()
  *     erdo_craguard_check_classes           add compliance checks
  *     erdo_craguard_frameworks              add frameworks
- *     erdo_craguard_applicable_frameworks   change which frameworks apply
  *     erdo_craguard_regulatory_milestones   add dates to the calendar
  *     erdo_craguard_third_party_services    extend the GDPR service catalogue
  *     erdo_craguard_vuln_sources            add or reorder vulnerability databases
  *     erdo_craguard_exposed_file_probes     add sensitive paths to probe
  *     erdo_craguard_framework_applicability change which frameworks apply and why
  *     erdo_craguard_ai_catalog              extend the AI plugin catalogue
+ *     erdo_craguard_ai_provider             use another AI provider class
+ *     erdo_craguard_ai_timeout              timeout of AI requests in seconds
+ *     erdo_craguard_ai_redact_names         names removed from AI requests
  *     erdo_craguard_attestation_definitions add self-declared measures
  *     erdo_craguard_sampled_pages           change the pages content checks look at
  *     erdo_craguard_necessary_cookie_prefixes  cookies treated as strictly necessary
@@ -38,6 +40,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     erdo_craguard_settings_sections       add settings sections/fields
  *     erdo_craguard_checks_completed        after every engine run (any subset)
  *     erdo_craguard_scan_completed          once per finished full scan
+ *     erdo_craguard_ai_generated            after an AI feature produced a result
  */
 class Erdo_CRAGuard_Extensions {
 

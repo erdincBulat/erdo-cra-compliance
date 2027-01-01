@@ -62,7 +62,7 @@ class Erdo_CRAGuard_Check_Security_Txt extends Erdo_CRAGuard_Check {
 	 * {@inheritDoc}
 	 */
 	public function get_fix() {
-		return __( 'Generate a security.txt and a vulnerability disclosure policy under EU Compliance → Developer Tools and enable serving it, or publish /.well-known/security.txt yourself with Contact, Expires (less than a year ahead) and Policy fields.', 'erdo-cra-compliance' );
+		return __( 'Generate a security.txt and a vulnerability disclosure policy under EU Compliance → Documents and publish the policy at /security-policy, or publish /.well-known/security.txt yourself with Contact, Expires (less than a year ahead) and Policy fields.', 'erdo-cra-compliance' );
 	}
 
 	/**

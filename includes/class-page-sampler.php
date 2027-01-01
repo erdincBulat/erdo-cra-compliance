@@ -16,13 +16,16 @@ if ( ! defined( 'ABSPATH' ) ) {
  * sample of public pages as an anonymous visitor sees them (no consent
  * given, not logged in): the home page, the privacy policy, up to two
  * pages that contain a form, the newest post, and — with WooCommerce —
- * the shop and My Account pages. At most MAX_PAGES are fetched per scan
- * (memoised per request).
+ * the shop, My Account and newest product pages. At most MAX_PAGES are fetched per scan.
+ * The parsed results (never the HTML) are kept in a short-lived transient,
+ * because a background scan spans several requests that all need them.
  */
 class Erdo_CRAGuard_Page_Sampler {
 
-	const MAX_PAGES  = 7;
+	const MAX_PAGES  = 8;
 	const BODY_LIMIT = 1048576;
+	const CACHE_KEY  = 'erdo_craguard_page_samples';
+	const CACHE_TTL  = 10 * MINUTE_IN_SECONDS;
 
 	/**
 	 * Per-request cache.
@@ -46,6 +49,12 @@ class Erdo_CRAGuard_Page_Sampler {
 	public static function get_pages() {
 		if ( null !== self::$pages ) {
 			return self::$pages;
+		}
+
+		$cached = get_transient( self::CACHE_KEY );
+		if ( is_array( $cached ) ) {
+			self::$pages = $cached;
+			return $cached;
 		}
 
 		$privacy = self::privacy_url();
@@ -85,6 +94,9 @@ class Erdo_CRAGuard_Page_Sampler {
 		}
 
 		self::$pages = $pages;
+		if ( self::get_scanned() ) {
+			set_transient( self::CACHE_KEY, $pages, self::CACHE_TTL );
+		}
 		return $pages;
 	}
 
@@ -158,6 +170,11 @@ class Erdo_CRAGuard_Page_Sampler {
 					$urls[ (string) get_permalink( $id ) ] = $kind;
 				}
 			}
+
+			$product = Erdo_CRAGuard_Environment::sample_product_id();
+			if ( $product ) {
+				$urls[ (string) get_permalink( $product ) ] = 'product';
+			}
 		}
 
 		$latest = get_posts(
@@ -176,7 +193,7 @@ class Erdo_CRAGuard_Page_Sampler {
 		/**
 		 * Filter the pages sampled for content checks.
 		 *
-		 * @param array $urls URL => kind (home, privacy, form, shop, account, post, …).
+		 * @param array $urls URL => kind (home, privacy, form, shop, account, product, post, …).
 		 */
 		$urls = (array) apply_filters( 'erdo_craguard_sampled_pages', $urls );
 
@@ -207,9 +224,17 @@ class Erdo_CRAGuard_Page_Sampler {
 	}
 
 	/**
-	 * Forget cached pages.
+	 * Forget the pages loaded in this request.
 	 */
 	public static function reset() {
 		self::$pages = null;
+	}
+
+	/**
+	 * Forget stored pages too, so the next scan sees the site as it is now.
+	 */
+	public static function forget() {
+		self::$pages = null;
+		delete_transient( self::CACHE_KEY );
 	}
 }

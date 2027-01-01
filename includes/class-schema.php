@@ -25,10 +25,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *         screens replace its last readers, then a later version drops it.
  *   2.1 — no table change; re-encrypts API keys v1 stored as base64
  *         (Erdo_CRAGuard_Secrets::migrate_legacy(), idempotent).
+ *   2.2 — drops the v1 table and the options only v1 scanners used. They
+ *         held scan snapshots; nothing the user entered is removed.
  */
 class Erdo_CRAGuard_Schema {
 
-	const VERSION = '2.1';
+	const VERSION = '2.2';
 
 	const VERSION_OPTION = 'erdo_craguard_db_version';
 
@@ -48,23 +50,9 @@ class Erdo_CRAGuard_Schema {
 		global $wpdb;
 
 		$charset_collate = $wpdb->get_charset_collate();
-		$legacy          = $wpdb->prefix . 'erdo_craguard_scan_results';
 		$findings        = self::findings_table();
 
 		$sql = array();
-
-		$sql[] = "CREATE TABLE {$legacy} (
-			id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-			scan_type   VARCHAR(20)  NOT NULL,
-			plugin_slug VARCHAR(200) NOT NULL,
-			risk_level  VARCHAR(10)  NOT NULL DEFAULT 'unknown',
-			findings    LONGTEXT,
-			scanned_at  DATETIME     NOT NULL,
-			PRIMARY KEY  (id),
-			KEY scan_type (scan_type),
-			KEY plugin_slug (plugin_slug(100)),
-			KEY scanned_at (scanned_at)
-		) {$charset_collate};";
 
 		// check_id (64) + subject (127) = 191 chars, the utf8mb4 index limit.
 		$sql[] = "CREATE TABLE {$findings} (
@@ -94,8 +82,25 @@ class Erdo_CRAGuard_Schema {
 			require_once ERDO_CRAGUARD_PATH . 'includes/class-secrets.php';
 		}
 		Erdo_CRAGuard_Secrets::migrate_legacy();
+		self::drop_v1();
 
 		update_option( self::VERSION_OPTION, self::VERSION );
+	}
+
+	/**
+	 * Remove what only the v1 scanners used.
+	 */
+	private static function drop_v1() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder -- removing this plugin's own v1 table.
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . 'erdo_craguard_scan_results' ) );
+
+		foreach ( array( 'last_scan_at', 'last_cron_scan_at', 'last_scan_job', 'last_scan_results', 'last_patchstack_scan_at', 'patchstack_vuln_count', 'score_history' ) as $option ) {
+			delete_option( 'erdo_craguard_' . $option );
+		}
+		delete_transient( 'erdo_craguard_scan_running' );
+		delete_transient( 'erdo_craguard_frontend_scripts' );
 	}
 
 	/**

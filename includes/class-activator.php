@@ -36,7 +36,6 @@ class Erdo_CRAGuard_Activator {
 	private static function set_default_options() {
 		$defaults = array(
 			'scan_frequency'      => 'daily',
-			'active_frameworks'   => array( 'cra', 'gdpr', 'nis2' ),
 			'patchstack_key'      => '',
 			'notify_email'        => get_option( 'admin_email' ),
 			'notify_on_high'      => true,

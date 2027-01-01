@@ -1,10 +1,11 @@
 <?php
 /**
- * VDP Policy generator — CRA Article 14 compliant Vulnerability Disclosure Policy.
+ * Vulnerability disclosure policy template.
  *
  * @package Erdo_CRAGuard
  */
 
+// Prevent direct access.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -12,112 +13,55 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Vdp_Generator
  *
- * Generates a ready-to-publish VDP document pre-filled with site details.
- * Output is plain text, suitable for copy/paste onto a /security-policy page.
+ * A short coordinated vulnerability disclosure policy to edit and publish
+ * (for software makers: CRA Annex I Part II(5) and (6); Art. 14, which v1
+ * cited, is about reporting to authorities). Response times are
+ * placeholders: promising times nobody checked would be worse than none.
  */
 class Erdo_CRAGuard_Vdp_Generator {
 
 	/**
-	 * Generate the VDP document.
+	 * Generate the policy.
 	 *
-	 * @return string Plain-text VDP policy.
+	 * @return string Plain text.
 	 */
 	public function generate() {
-		$site_name     = get_bloginfo( 'name' );
-		$site_url      = get_site_url();
-		$contact_email = sanitize_email( get_option( 'admin_email' ) );
-		$date          = wp_date( 'F j, Y' );
-		$year          = (int) wp_date( 'Y' );
-		$ack_url       = trailingslashit( $site_url ) . 'security-acknowledgments';
-		$policy_url    = trailingslashit( $site_url ) . 'security-policy';
+		$name  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$email = sanitize_email( get_option( 'admin_email' ) );
+		$cra   = Erdo_CRAGuard_Site_Profile::current()->has_framework( 'cra' );
 
-		return "VULNERABILITY DISCLOSURE POLICY\n"
-			. $site_name . "\n"
-			. 'Last updated: ' . $date . "\n"
-			. "\n"
-			. "═══════════════════════════════════════════════════════════════\n"
-			. "\n"
-			. "1. INTRODUCTION\n"
-			. "\n"
-			. $site_name . ' (' . $site_url . ") is committed to the security of its digital\n"
-			. "products and services. This Vulnerability Disclosure Policy (VDP) describes\n"
-			. "how security researchers and members of the public may report security\n"
-			. "vulnerabilities to us, and how we will respond.\n"
-			. "\n"
-			. "This policy is published in compliance with Article 14 of the EU Cyber\n"
-			. "Resilience Act (CRA) and covers all software and services operated under\n"
-			. $site_url . ".\n"
-			. "\n"
-			. "2. SCOPE\n"
-			. "\n"
-			. "IN SCOPE\n"
-			. "  • This WordPress installation and all active plugins and themes\n"
-			. '  • Web-facing services hosted at ' . $site_url . "\n"
-			. '  • APIs and integrations operated by ' . $site_name . "\n"
-			. "\n"
-			. "OUT OF SCOPE\n"
-			. "  • Third-party services not under our direct control\n"
-			. "  • Social engineering attacks against staff or users\n"
-			. "  • Physical security vulnerabilities\n"
-			. "  • Denial of service (DoS/DDoS) attacks\n"
-			. "  • Reports generated solely by automated scanners without manual validation\n"
-			. "\n"
-			. "3. HOW TO REPORT\n"
-			. "\n"
-			. "Please send vulnerability reports to:\n"
-			. "\n"
-			. '  Email:   ' . $contact_email . "\n"
-			. '  Subject: [Security] Vulnerability Report — ' . $site_name . "\n"
-			. "\n"
-			. "Please include:\n"
-			. "  • Description of the vulnerability and its potential impact\n"
-			. "  • Steps to reproduce or proof-of-concept (where safe to provide)\n"
-			. "  • Affected components (plugin name, version, URL)\n"
-			. "  • Your name/handle (optional — for acknowledgment purposes)\n"
-			. "\n"
-			. "Please do NOT publicly disclose the vulnerability before we have had a\n"
-			. "reasonable opportunity to address it (coordinated disclosure).\n"
-			. "\n"
-			. "4. RESPONSE TIMELINE\n"
-			. "\n"
-			. "  • Acknowledgment:     Within 24 hours of receipt\n"
-			. "  • Initial assessment: Within 5 business days\n"
-			. "  • Status updates:     Every 30 days until resolution\n"
-			. "  • Target resolution:  Within 90 days for critical/high severity\n"
-			. "\n"
-			. "For issues that cannot be resolved within 90 days we will provide a written\n"
-			. "explanation and agree on a coordinated disclosure timeline with the reporter.\n"
-			. "\n"
-			. "5. SAFE HARBOR\n"
-			. "\n"
-			. $site_name . " will not pursue civil or criminal action against researchers who:\n"
-			. "  • Report vulnerabilities in good faith under this policy\n"
-			. "  • Avoid accessing, modifying, or deleting user data\n"
-			. "  • Do not disrupt services or degrade user experience\n"
-			. "  • Do not exploit vulnerabilities beyond what is necessary to demonstrate\n"
-			. "    the issue to us\n"
-			. "  • Disclose findings to us before any public disclosure\n"
-			. "\n"
-			. "We consider responsible security research a valuable service to our users.\n"
-			. "\n"
-			. "6. RECOGNITION\n"
-			. "\n"
-			. "With your permission we will acknowledge your contribution at:\n"
-			. $ack_url . "\n"
-			. "\n"
-			. "7. LEGAL BASIS\n"
-			. "\n"
-			. "This policy is published in compliance with:\n"
-			. "  • EU Cyber Resilience Act (CRA) — Regulation (EU) 2024/2847, Article 14\n"
-			. "  • ISO/IEC 29147:2018 (Vulnerability Disclosure)\n"
-			. "  • ISO/IEC 30111:2019 (Vulnerability Handling Processes)\n"
-			. "\n"
-			. 'Questions about this policy? Contact: ' . $contact_email . "\n"
-			. "\n"
-			. 'Policy URL: ' . $policy_url . "\n"
-			. "\n"
-			. "─────────────────────────────────────────────────────────────────────\n"
-			. '© ' . $year . ' ' . $site_name . ' · ' . $site_url . "\n"
-			. "Generated by Erdo CRA Compliance · This document may be reproduced for compliance purposes.\n";
+		$lines = array(
+			__( 'VULNERABILITY DISCLOSURE POLICY', 'erdo-cra-compliance' ),
+			$name,
+			/* translators: %s: date */
+			sprintf( __( 'Last updated: %s', 'erdo-cra-compliance' ), wp_date( get_option( 'date_format' ) ) ),
+			'',
+			'1. ' . __( 'Scope', 'erdo-cra-compliance' ),
+			/* translators: %s: site URL */
+			sprintf( __( 'This policy covers the website %s.', 'erdo-cra-compliance' ), home_url( '/' ) ),
+			$cra ? __( 'It also covers our software products: [LIST YOUR PLUGINS, THEMES OR APPS].', 'erdo-cra-compliance' ) : '',
+			__( 'Services run by others, denial-of-service tests and social engineering are out of scope.', 'erdo-cra-compliance' ),
+			'',
+			'2. ' . __( 'How to report a vulnerability', 'erdo-cra-compliance' ),
+			/* translators: %s: e-mail address */
+			sprintf( __( 'Write to %s. Please describe the problem, the affected page or version, and how to reproduce it.', 'erdo-cra-compliance' ), $email ),
+			__( 'Do not include personal data of other people. You may report anonymously.', 'erdo-cra-compliance' ),
+			'',
+			'3. ' . __( 'What we do', 'erdo-cra-compliance' ),
+			__( 'We confirm your report within [NUMBER] working days and tell you what we found.', 'erdo-cra-compliance' ),
+			__( 'We fix confirmed vulnerabilities without undue delay and keep you informed.', 'erdo-cra-compliance' ),
+			__( 'Once a fix is available, we publish what was fixed and which versions are affected.', 'erdo-cra-compliance' ),
+			'',
+			'4. ' . __( 'What we ask of you', 'erdo-cra-compliance' ),
+			__( 'Give us [NUMBER] days to fix the problem before you publish details.', 'erdo-cra-compliance' ),
+			__( 'Only access the data you need to show the problem, and do not change or delete anything.', 'erdo-cra-compliance' ),
+			'',
+			'5. ' . __( 'Good faith', 'erdo-cra-compliance' ),
+			__( 'We will not take legal action against people who follow this policy in good faith.', 'erdo-cra-compliance' ),
+			'',
+			'[' . __( 'Template. Fill in the placeholders and only keep promises you can meet.', 'erdo-cra-compliance' ) . ']',
+		);
+
+		return implode( "\n", $lines ) . "\n";
 	}
 }

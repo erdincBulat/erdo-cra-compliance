@@ -22,6 +22,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * one job exists at a time: starting a scan while one is running returns
  * the running job instead of starting a second.
  *
+ * Checks that need many outbound requests spread them over several steps
+ * (Erdo_CRAGuard_Check::prepare()) and only run once everything is cached.
+ *
+ * A check that kills the request (time limit, memory) is recorded as
+ * `current` before it starts. The next step finds it there, retries it
+ * once and then reports it as "not checked", so one bad check can neither
+ * block the scan nor be mistaken for a pass.
+ *
+ * Sites without a working WP-Cron still finish: the admin screen polls
+ * the job and runs steps itself (poll()) when cron makes no progress.
+ *
  * When the job finishes, `erdo_craguard_scan_completed` fires once with
  * the aggregated result — that is what notifications listen to, so a scan
  * split into ten steps still sends one email.
@@ -40,7 +51,17 @@ class Erdo_CRAGuard_Scan_Queue {
 	/**
 	 * A step lock older than this is considered abandoned (crashed request).
 	 */
-	const LOCK_TTL = 5 * MINUTE_IN_SECONDS;
+	const LOCK_TTL = 2 * MINUTE_IN_SECONDS;
+
+	/**
+	 * Tries a check gets before it is given up as "not checked".
+	 */
+	const MAX_ATTEMPTS = 2;
+
+	/**
+	 * Seconds without progress after which an open admin screen takes over.
+	 */
+	const POLL_TAKEOVER = 5;
 
 	/**
 	 * Start a background scan (or return the one already running).
@@ -55,6 +76,7 @@ class Erdo_CRAGuard_Scan_Queue {
 		}
 
 		$job = self::new_job( $trigger );
+		Erdo_CRAGuard_Page_Sampler::forget();
 		update_option( self::JOB_OPTION, $job, false );
 
 		self::schedule_step();
@@ -70,11 +92,12 @@ class Erdo_CRAGuard_Scan_Queue {
 	 */
 	public static function run_now( $trigger = 'cli' ) {
 		$job = self::new_job( $trigger );
+		Erdo_CRAGuard_Page_Sampler::forget();
 		update_option( self::JOB_OPTION, $job, false );
 
 		$guard = 0;
 		do {
-			$job = self::step( 0 );
+			$job = self::step( 20 );
 			++$guard;
 		} while ( $job && 'running' === $job['status'] && $guard < 1000 );
 
@@ -106,8 +129,33 @@ class Erdo_CRAGuard_Scan_Queue {
 			$engine = new Erdo_CRAGuard_Scan_Engine();
 
 			while ( ! empty( $job['pending'] ) ) {
-				$check_id = array_shift( $job['pending'] );
-				$summary  = $engine->run( array( $check_id ) );
+				$check_id = $job['pending'][0];
+				$attempt  = isset( $job['current']['id'] ) && $check_id === $job['current']['id'] ? (int) $job['current']['attempt'] + 1 : 1;
+
+				if ( $attempt > self::MAX_ATTEMPTS ) {
+					$summary = $engine->give_up( $check_id );
+				} else {
+					$job['current']    = array(
+						'id'      => $check_id,
+						'attempt' => $attempt,
+					);
+					$job['updated_at'] = time();
+					update_option( self::JOB_OPTION, $job, false );
+					// The lock must outlive the check, however long earlier ones took.
+					update_option( self::LOCK_OPTION, time(), false );
+
+					if ( ! $engine->prepare( $check_id, $start + $budget ) ) {
+						$job['current']    = null; // Progress, not a crash.
+						$job['updated_at'] = time();
+						update_option( self::JOB_OPTION, $job, false );
+						break;
+					}
+
+					$summary = $engine->run( array( $check_id ) );
+				}
+
+				array_shift( $job['pending'] );
+				$job['current'] = null;
 
 				$job['checks']       = array_merge( $job['checks'], $summary['checks'] );
 				$job['new_findings'] = array_values( array_unique( array_merge( $job['new_findings'], $summary['new_findings'] ) ) );
@@ -124,6 +172,7 @@ class Erdo_CRAGuard_Scan_Queue {
 				$job['status']      = 'completed';
 				$job['finished_at'] = time();
 				update_option( self::JOB_OPTION, $job, false );
+				Erdo_CRAGuard_Page_Sampler::forget();
 
 				/**
 				 * Fires once when a queued scan has run every check.
@@ -147,6 +196,23 @@ class Erdo_CRAGuard_Scan_Queue {
 		}
 
 		return $job;
+	}
+
+	/**
+	 * Progress for an open admin screen, running a step here when WP-Cron is
+	 * disabled or has not moved the job for a few seconds.
+	 *
+	 * @return array See get_progress().
+	 */
+	public static function poll() {
+		$job = self::get_job();
+		if ( $job && 'running' === $job['status'] ) {
+			$no_cron = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
+			if ( $no_cron || ( time() - (int) $job['updated_at'] ) >= self::POLL_TAKEOVER ) {
+				self::step( 5 );
+			}
+		}
+		return self::get_progress();
 	}
 
 	/**
@@ -198,6 +264,7 @@ class Erdo_CRAGuard_Scan_Queue {
 			'status'       => 'running',
 			'trigger'      => sanitize_key( $trigger ),
 			'pending'      => array_keys( Erdo_CRAGuard_Check_Registry::get_checks() ),
+			'current'      => null,
 			'done'         => array(),
 			'checks'       => array(),
 			'new_findings' => array(),

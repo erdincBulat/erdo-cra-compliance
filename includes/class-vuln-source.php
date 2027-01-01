@@ -62,6 +62,20 @@ abstract class Erdo_CRAGuard_Vuln_Source {
 	abstract public function lookup( $type, $slug, $version );
 
 	/**
+	 * Cache lookups ahead of run() until a deadline. A site with many plugins
+	 * needs more requests than one PHP request can make, so the scan queue
+	 * calls this repeatedly, across steps, until it returns true.
+	 *
+	 * @param array[] $components { type, slug, version }.
+	 * @param float   $deadline   microtime( true ) after which to stop.
+	 * @return bool True when nothing is left to fetch.
+	 */
+	public function warm( array $components, $deadline ) {
+		unset( $components, $deadline );
+		return true;
+	}
+
+	/**
 	 * Build a lookup result.
 	 *
 	 * @param string $status  Status.

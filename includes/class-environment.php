@@ -109,6 +109,39 @@ class Erdo_CRAGuard_Environment {
 	}
 
 	/**
+	 * Whether the site has a WooCommerce shop with at least one published
+	 * physical product (rules on goods don't cover downloads and services).
+	 *
+	 * @return bool
+	 */
+	public static function sells_goods() {
+		return 0 !== self::sample_product_id();
+	}
+
+	/**
+	 * Newest published, non-virtual WooCommerce product.
+	 *
+	 * @return int Product id, or 0.
+	 */
+	public static function sample_product_id() {
+		if ( ! function_exists( 'wc_get_products' ) ) {
+			return 0;
+		}
+		$ids = wc_get_products(
+			array(
+				'status'     => 'publish',
+				'visibility' => 'catalog',
+				'virtual'    => false,
+				'limit'      => 1,
+				'orderby'    => 'date',
+				'order'      => 'DESC',
+				'return'     => 'ids',
+			)
+		);
+		return empty( $ids ) ? 0 : (int) $ids[0];
+	}
+
+	/**
 	 * Plugin slug for a plugin file: directory name, or file name for single-file plugins.
 	 *
 	 * @param string $file Plugin file relative to the plugins directory.

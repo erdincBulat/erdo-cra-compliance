@@ -30,6 +30,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *               essential requirement, so it applies from 11 Dec 2027
  *   Art. 13(8)  support period of at least five years
  *   Art. 64(2)  fines up to EUR 15 000 000 or 2.5 % of worldwide turnover
+ *
+ * Others (checked 2027-01-01 in the Publications Office text, CELEX in brackets):
+ *   GDPR Art. 99(2) [32016R0679]; NIS2 Art. 41(1) [32022L2555];
+ *   GPSR Art. 19 and 52 [32023R0988]; EAA Art. 2(2) [32019L0882];
+ *   Directive (EU) 2024/825 Art. 4(1) [32024L0825] with Implementing
+ *   Regulation (EU) 2025/1960 Art. 3 [32025R1960]; AI Act Art. 111(4) as
+ *   added by Regulation (EU) 2026/1744 Art. 1(39) [32026R1744];
+ *   Product Liability Directive Art. 2 [32024L2853].
  */
 class Erdo_CRAGuard_Regulatory_Calendar {
 
@@ -40,6 +48,87 @@ class Erdo_CRAGuard_Regulatory_Calendar {
 	 */
 	public static function get_milestones() {
 		$milestones = array(
+			array(
+				'id'         => 'gdpr_application',
+				'framework'  => 'gdpr',
+				'date'       => '2018-05-25',
+				'title'      => __( 'GDPR applies', 'erdo-cra-compliance' ),
+				'article'    => __( 'GDPR Art. 99(2)', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Personal data of people in the EU may only be processed with a legal basis, clear information and appropriate security.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Everyone who processes personal data of people in the EU', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'nis2_application',
+				'framework'  => 'nis2',
+				'date'       => '2024-10-18',
+				'title'      => __( 'NIS2 measures apply', 'erdo-cra-compliance' ),
+				'article'    => __( 'NIS2 Art. 41(1)', 'erdo-cra-compliance' ),
+				'obligation' => __( 'National NIS2 laws should apply from this date: risk management measures and incident reporting. Several countries adopted theirs later, so check your national law.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Medium-sized and large organisations in the listed sectors', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'gpsr_application',
+				'framework'  => 'consumer',
+				'date'       => '2024-12-13',
+				'title'      => __( 'Product safety information in online offers', 'erdo-cra-compliance' ),
+				'article'    => __( 'Regulation (EU) 2023/988 Art. 19, 52', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Online offers of consumer products must show the manufacturer, its contact details, the EU responsible person where needed, and safety warnings.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Shops selling physical products to consumers', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'eaa_application',
+				'framework'  => 'eaa',
+				'date'       => '2025-06-28',
+				'title'      => __( 'European Accessibility Act applies', 'erdo-cra-compliance' ),
+				'article'    => __( 'Directive (EU) 2019/882 Art. 2(2), 31(2)', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Online shops and other listed consumer services must be accessible and explain how they meet the requirements. Microenterprises providing services are exempt.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Businesses offering e-commerce and other listed services to consumers', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'consumer_withdrawal',
+				'framework'  => 'consumer',
+				'date'       => '2026-06-19',
+				'title'      => __( 'Online withdrawal function', 'erdo-cra-compliance' ),
+				'article'    => __( 'Directive 2011/83/EU Art. 11a', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Contracts made online must offer a clearly labelled function to withdraw from them online.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Everyone who sells online to consumers', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'ai_transparency',
+				'framework'  => 'ai_act',
+				'date'       => '2026-08-02',
+				'title'      => __( 'AI transparency duties apply', 'erdo-cra-compliance' ),
+				'article'    => __( 'AI Act Art. 50, 113', 'erdo-cra-compliance' ),
+				'obligation' => __( 'People must be told when they talk to an AI, and AI-generated or manipulated images, audio and video must be disclosed.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Providers and users of chatbots and AI-generated content', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'consumer_guarantee_notice',
+				'framework'  => 'consumer',
+				'date'       => '2026-09-27',
+				'title'      => __( 'Legal guarantee notice and green claims', 'erdo-cra-compliance' ),
+				'article'    => __( 'Directive (EU) 2024/825 Art. 4; Implementing Regulation (EU) 2025/1960', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Shops selling goods must show the official EU notice on the legal guarantee. General environmental claims such as "eco-friendly" need recognised proof.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Everyone who sells to consumers', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'ai_marking',
+				'framework'  => 'ai_act',
+				'date'       => '2026-12-02',
+				'title'      => __( 'Older AI generators must mark their output', 'erdo-cra-compliance' ),
+				'article'    => __( 'AI Act Art. 50(2), 111(4) (Regulation (EU) 2026/1744)', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Generative AI systems that were on the market before 2 August 2026 must mark what they generate in a machine-readable way from this date. This is a duty of the AI provider, not of websites that only publish the content.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Providers of generative AI systems', 'erdo-cra-compliance' ),
+			),
+			array(
+				'id'         => 'product_liability',
+				'framework'  => 'cra',
+				'date'       => '2026-12-09',
+				'title'      => __( 'New product liability rules cover software', 'erdo-cra-compliance' ),
+				'article'    => __( 'Directive (EU) 2024/2853 Art. 2(1), 4(1)', 'erdo-cra-compliance' ),
+				'obligation' => __( 'Software counts as a product: makers can be liable for damage caused by defects in versions placed on the market after this date. Free open-source software supplied outside a commercial activity is excluded. National laws implement the details.', 'erdo-cra-compliance' ),
+				'who'        => __( 'Makers of commercial software', 'erdo-cra-compliance' ),
+			),
 			array(
 				'id'         => 'cra_entry_into_force',
 				'framework'  => 'cra',
@@ -93,6 +182,23 @@ class Erdo_CRAGuard_Regulatory_Calendar {
 		);
 
 		return $milestones;
+	}
+
+	/**
+	 * Milestones of the frameworks that apply to a profile.
+	 *
+	 * @param Erdo_CRAGuard_Site_Profile $profile Profile.
+	 * @return array[]
+	 */
+	public static function for_profile( Erdo_CRAGuard_Site_Profile $profile ) {
+		return array_values(
+			array_filter(
+				self::get_milestones(),
+				function ( $milestone ) use ( $profile ) {
+					return $profile->has_framework( $milestone['framework'] );
+				}
+			)
+		);
 	}
 
 	/**

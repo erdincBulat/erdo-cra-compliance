@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name:       Erdo CRA Compliance
- * Description:       EU Cyber Resilience Act (CRA), GDPR, and NIS2 compliance panel for WordPress. Scans installed plugins for CRA readiness, generates VDP policies, SBOM, security.txt, and PDF compliance reports.
+ * Plugin Name:       Erdo EU Compliance — CRA, GDPR, NIS2, Accessibility (EAA) & AI Act Scanner
+ * Description:       Shows which EU rules apply to your site, what is missing and how to fix it: security, GDPR, accessibility (EAA), consumer law, AI Act, NIS2 and the Cyber Resilience Act.
  * Version:           1.0.1
  * Requires at least: 6.5
  * Requires PHP:      7.4
@@ -45,7 +45,7 @@ function erdo_craguard_check_requirements() {
 			'admin_notices',
 			function () {
 				printf(
-					'<div class="notice notice-error"><p><strong>Erdo CRA Compliance</strong> requires PHP %s or higher. You are running PHP %s.</p></div>',
+					'<div class="notice notice-error"><p><strong>Erdo EU Compliance</strong> requires PHP %s or higher. You are running PHP %s.</p></div>',
 					esc_html( ERDO_CRAGUARD_MIN_PHP ),
 					esc_html( PHP_VERSION )
 				);
@@ -60,7 +60,7 @@ function erdo_craguard_check_requirements() {
 			'admin_notices',
 			function () use ( $wp_version ) {
 				printf(
-					'<div class="notice notice-error"><p><strong>Erdo CRA Compliance</strong> requires WordPress %s or higher. You are running WordPress %s.</p></div>',
+					'<div class="notice notice-error"><p><strong>Erdo EU Compliance</strong> requires WordPress %s or higher. You are running WordPress %s.</p></div>',
 					esc_html( ERDO_CRAGUARD_MIN_WP ),
 					esc_html( $wp_version )
 				);
@@ -94,7 +94,6 @@ function erdo_craguard_autoload( $class_name ) {
 		ERDO_CRAGUARD_PATH . 'admin/',
 		ERDO_CRAGUARD_PATH . 'modules/checks/',
 		ERDO_CRAGUARD_PATH . 'modules/vulnerabilities/',
-		ERDO_CRAGUARD_PATH . 'modules/scanner/',
 		ERDO_CRAGUARD_PATH . 'modules/patchstack/',
 		ERDO_CRAGUARD_PATH . 'modules/reports/',
 		ERDO_CRAGUARD_PATH . 'modules/ai/',

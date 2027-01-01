@@ -22,8 +22,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The check looks for a link or button with such a label on the sampled
  * public pages (home, shop, My Account). It cannot see functions that
  * only appear after login; dismiss the finding with that reason if so.
+ *
+ * WooCommerce 11.1+ ships such a form (feature "order_withdrawal", off by
+ * default) but never links to it, so the finding says which of the two
+ * steps is missing.
  */
 class Erdo_CRAGuard_Check_Withdrawal_Function extends Erdo_CRAGuard_Check {
+
+	/**
+	 * WooCommerce option with the form's account endpoint slug.
+	 */
+	const WOO_ENDPOINT_OPTION = 'woocommerce_myaccount_order_withdrawal_endpoint';
 
 	/**
 	 * Label phrases in EU languages. Only phrases that name the action on the
@@ -84,15 +93,26 @@ class Erdo_CRAGuard_Check_Withdrawal_Function extends Erdo_CRAGuard_Check {
 			return Erdo_CRAGuard_Check_Result::not_checked( null !== $reason ? $reason : __( 'No public page could be loaded.', 'erdo-cra-compliance' ) );
 		}
 
+		$woo      = self::woo_feature();
+		$woo_slug = 'on' === $woo ? (string) get_option( self::WOO_ENDPOINT_OPTION, 'withdraw-order' ) : '';
+
 		foreach ( $pages as $page ) {
 			foreach ( array_merge( $page['scan']['links'], $page['scan']['buttons'] ) as $control ) {
-				if ( preg_match( self::PATTERN, (string) $control['name'] ) ) {
+				$to_woo_form = '' !== $woo_slug && isset( $control['href'] ) && false !== strpos( $control['href'], '/' . $woo_slug );
+				if ( $to_woo_form || preg_match( self::PATTERN, (string) $control['name'] ) ) {
 					return Erdo_CRAGuard_Check_Result::pass(
 						/* translators: 1: label, 2: page URL */
 						sprintf( __( 'Withdrawal function found: "%1$s" on %2$s.', 'erdo-cra-compliance' ), trim( $control['name'] ), $page['url'] )
 					);
 				}
 			}
+		}
+
+		$hint = '';
+		if ( 'on' === $woo ) {
+			$hint = ' ' . __( 'WooCommerce\'s own withdrawal form is switched on, but WooCommerce does not link to it. Add a link to it in your footer or menu.', 'erdo-cra-compliance' );
+		} elseif ( 'off' === $woo ) {
+			$hint = ' ' . __( 'Your WooCommerce version includes a withdrawal form: switch on "Order withdrawal" under WooCommerce → Settings → Advanced → Features, then link to it in your footer or menu.', 'erdo-cra-compliance' );
 		}
 
 		return Erdo_CRAGuard_Check_Result::with_findings(
@@ -105,10 +125,25 @@ class Erdo_CRAGuard_Check_Withdrawal_Function extends Erdo_CRAGuard_Check {
 						/* translators: %d: number of pages */
 						_n( 'No link or button with a withdrawal label was found on the %d page checked. If yours only appears after login, dismiss this finding with that reason.', 'No link or button with a withdrawal label was found on the %d pages checked. If yours only appears after login, dismiss this finding with that reason.', count( $pages ), 'erdo-cra-compliance' ),
 						count( $pages )
-					),
-					array( 'pages' => wp_list_pluck( $pages, 'url' ) )
+					) . $hint,
+					array(
+						'pages'           => wp_list_pluck( $pages, 'url' ),
+						'woocommerce_own' => $woo,
+					)
 				),
 			)
 		);
+	}
+
+	/**
+	 * State of WooCommerce's built-in withdrawal form.
+	 *
+	 * @return string 'on', 'off', or 'none' (no WooCommerce, or older than 11.1).
+	 */
+	private static function woo_feature() {
+		if ( ! defined( 'WC_VERSION' ) || version_compare( WC_VERSION, '11.1', '<' ) ) {
+			return 'none';
+		}
+		return 'yes' === get_option( 'woocommerce_feature_order_withdrawal_enabled' ) ? 'on' : 'off';
 	}
 }

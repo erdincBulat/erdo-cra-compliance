@@ -1,10 +1,11 @@
 <?php
 /**
- * Compliance score history — one snapshot recorded per completed scan.
+ * Score snapshots over time, and the current status in one array.
  *
  * @package Erdo_CRAGuard
  */
 
+// Prevent direct access.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -12,73 +13,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Erdo_CRAGuard_Score_History
  *
- * Stores a capped, append-only list of {timestamp, score} snapshots in a
- * single option, since modules/scanner/*::save_results() replaces (rather
- * than accumulates) rows in the scan_results table on every scan — the raw
- * findings carry no history of their own.
+ * One { t, score } entry per finished scan, capped. The findings table only
+ * knows the present, so the trend needs its own record. v1 kept its history
+ * under another option with a different formula; mixing the two would show a
+ * jump that never happened, so v2 starts afresh.
  */
 class Erdo_CRAGuard_Score_History {
 
 	/**
 	 * Option key the history is stored under.
 	 */
-	const OPTION_KEY = 'erdo_craguard_score_history';
+	const OPTION_KEY = 'erdo_craguard_score_trend';
 
 	/**
 	 * Maximum number of snapshots to retain (oldest are dropped first).
 	 */
-	const MAX_ENTRIES = 30;
+	const MAX_ENTRIES = 60;
 
 	/**
-	 * Recompute the current compliance score from the database and append
-	 * it to the history. Mirrors the score formula used on the dashboard
-	 * and in the PDF report: 100 minus 10 points per HIGH and 5 points per
-	 * MEDIUM finding across the CRA, GDPR, and NIS2 scan types, floored at 0.
+	 * Append the current score. Hooked to erdo_craguard_scan_completed.
 	 */
 	public static function record() {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT scan_type, risk_level, COUNT(*) as total FROM %i WHERE scan_type IN (%s, %s, %s) GROUP BY scan_type, risk_level', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
-				$table,
-				'cra',
-				'gdpr',
-				'nis2'
-			),
-			ARRAY_A
-		);
-
-		if ( ! $rows ) {
+		$scores = Erdo_CRAGuard_Scorer::calculate();
+		if ( null === $scores['overall'] ) {
 			return;
 		}
-
-		$high   = 0;
-		$medium = 0;
-		foreach ( $rows as $row ) {
-			if ( 'high' === $row['risk_level'] ) {
-				$high += (int) $row['total'];
-			} elseif ( 'medium' === $row['risk_level'] ) {
-				$medium += (int) $row['total'];
-			}
-		}
-
-		$score = max( 0, 100 - ( $high * 10 ) - ( $medium * 5 ) );
 
 		$history   = self::get_history();
 		$history[] = array(
 			't'     => time(),
-			'score' => $score,
+			'score' => $scores['overall'],
 		);
 
-		if ( count( $history ) > self::MAX_ENTRIES ) {
-			$history = array_slice( $history, -1 * self::MAX_ENTRIES );
-		}
-
-		update_option( self::OPTION_KEY, $history, false );
+		update_option( self::OPTION_KEY, array_slice( $history, -1 * self::MAX_ENTRIES ), false );
 	}
 
 	/**
@@ -92,64 +59,35 @@ class Erdo_CRAGuard_Score_History {
 	}
 
 	/**
-	 * Read the current compliance score and per-framework risk counts
-	 * directly from the database, without running a new scan or touching
-	 * the history log. Shared by the WP-CLI `status` command and the
-	 * `get-compliance-status` ability.
+	 * Current status without running a scan. Shared by WP-CLI, REST and the
+	 * get-compliance-status ability.
 	 *
 	 * @return array {
-	 *     @type int|null $score      Current score (0-100), or null if no scan has run yet.
-	 *     @type string|null $last_scan Last scan timestamp (MySQL datetime), or null.
-	 *     @type array $frameworks   Per-framework ['high','medium','low','unknown'] counts, keyed 'cra'|'gdpr'|'nis2'.
+	 *     @type int|null    $score      Overall score, or null if nothing has been checked.
+	 *     @type string|null $last_scan  UTC MySQL datetime, or null.
+	 *     @type array       $frameworks framework_id => { label, score, not_checked, open: severity => count }.
 	 * }
 	 */
 	public static function get_current_status() {
-		global $wpdb;
+		$scores = Erdo_CRAGuard_Scorer::calculate();
+		$counts = ( new Erdo_CRAGuard_Findings_Store() )->count_open();
 
-		$table = $wpdb->prefix . 'erdo_craguard_scan_results';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT scan_type, risk_level, COUNT(*) as total FROM %i WHERE scan_type IN (%s, %s, %s) GROUP BY scan_type, risk_level', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
-				$table,
-				'cra',
-				'gdpr',
-				'nis2'
-			),
-			ARRAY_A
-		);
-
-		$empty_counts = array(
-			'high'    => 0,
-			'medium'  => 0,
-			'low'     => 0,
-			'unknown' => 0,
-		);
-		$frameworks   = array(
-			'cra'  => $empty_counts,
-			'gdpr' => $empty_counts,
-			'nis2' => $empty_counts,
-		);
-
-		$high   = 0;
-		$medium = 0;
-		foreach ( (array) $rows as $row ) {
-			if ( isset( $frameworks[ $row['scan_type'] ][ $row['risk_level'] ] ) ) {
-				$frameworks[ $row['scan_type'] ][ $row['risk_level'] ] = (int) $row['total'];
-			}
-			if ( 'high' === $row['risk_level'] ) {
-				$high += (int) $row['total'];
-			} elseif ( 'medium' === $row['risk_level'] ) {
-				$medium += (int) $row['total'];
-			}
+		$frameworks = array();
+		foreach ( $scores['frameworks'] as $id => $row ) {
+			$frameworks[ $id ] = array(
+				'label'       => $row['label'],
+				'score'       => $row['score'],
+				'not_checked' => $row['not_checked'] + $row['not_run'],
+				'open'        => array_merge(
+					array_fill_keys( Erdo_CRAGuard_Finding::SEVERITIES, 0 ),
+					isset( $counts[ $id ] ) ? $counts[ $id ] : array()
+				),
+			);
 		}
 
-		$last_scan = get_option( 'erdo_craguard_last_scan_at', null );
-
 		return array(
-			'score'      => $last_scan ? max( 0, 100 - ( $high * 10 ) - ( $medium * 5 ) ) : null,
-			'last_scan'  => $last_scan ? $last_scan : null,
+			'score'      => $scores['overall'],
+			'last_scan'  => Erdo_CRAGuard_Scan_Engine::get_last_run(),
 			'frameworks' => $frameworks,
 		);
 	}

@@ -24,7 +24,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   security  always
  *   gdpr      established in the EU or offering to / monitoring people in the EU (GDPR Art. 3)
  *   consumer  sells online to consumers in the EU (Directive 2011/83/EU)
- *   eaa       e-commerce service to consumers, unless a microenterprise:
+ *   eaa       e-commerce or another listed consumer service (banking, e-books,
+ *             telecoms, passenger transport, access to audiovisual media;
+ *             EAA Art. 2(2)), unless a microenterprise:
  *             < 10 persons and turnover or balance sheet ≤ EUR 2 m (EAA Art. 2, 3(23), 4(5))
  *   ai_act    uses an AI chatbot or publishes AI-generated content (AI Act Art. 50)
  *   nis2      sector in NIS2 Annex I/II and at least medium-sized:
@@ -44,6 +46,7 @@ class Erdo_CRAGuard_Site_Profile {
 	const QUESTIONS = array(
 		'eu_presence'          => array( 'yes', 'no' ),
 		'sells_online'         => array( 'none', 'consumers', 'business' ),
+		'eaa_service'          => array( 'no', 'yes' ),
 		'employees'            => array( 'lt10', '10_49', '50_249', '250plus' ),
 		'turnover'             => array( 'le2m', '2_10m', '10_50m', 'gt50m' ),
 		'nis2_sector'          => array( 'none', 'digital_infrastructure', 'ict_services', 'digital_providers', 'other_annex' ),
@@ -204,6 +207,7 @@ class Erdo_CRAGuard_Site_Profile {
 		$micro  = 'lt10' === $a['employees'] && 'le2m' === $a['turnover'];
 		$medium = in_array( $a['employees'], array( '50_249', '250plus' ), true ) || in_array( $a['turnover'], array( '10_50m', 'gt50m' ), true );
 		$b2c    = 'consumers' === $a['sells_online'];
+		$eaa    = $eu && ( $b2c || 'yes' === $a['eaa_service'] );
 
 		$out = array(
 			'security' => array(
@@ -223,12 +227,12 @@ class Erdo_CRAGuard_Site_Profile {
 					: __( 'You do not sell online to consumers in the EU.', 'erdo-cra-compliance' ),
 			),
 			'eaa'      => array(
-				'applies' => $eu && $b2c && ! $micro,
-				'reason'  => ! ( $eu && $b2c )
-					? __( 'The European Accessibility Act covers e-commerce services to consumers; you do not provide one.', 'erdo-cra-compliance' )
+				'applies' => $eaa && ! $micro,
+				'reason'  => ! $eaa
+					? __( 'The European Accessibility Act covers online shops and some other consumer services; you do not provide one.', 'erdo-cra-compliance' )
 					: ( $micro
 						? __( 'Microenterprises (fewer than 10 people and at most EUR 2 million turnover) providing services are exempt (EAA Art. 4(5)). Accessibility is still recommended.', 'erdo-cra-compliance' )
-						: __( 'You provide an e-commerce service to consumers in the EU and are not a microenterprise.', 'erdo-cra-compliance' ) ),
+						: __( 'You provide a service covered by the Act to consumers in the EU and are not a microenterprise.', 'erdo-cra-compliance' ) ),
 			),
 			'ai_act'   => array(
 				'applies' => $eu && ( 'yes' === $a['ai_chatbot'] || 'yes' === $a['ai_content'] ),

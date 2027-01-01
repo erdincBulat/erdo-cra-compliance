@@ -1,0 +1,673 @@
+/**
+ * Admin screens: an inspection dossier inside wp-admin.
+ *
+ * Headlines use a system serif, everything else inherits wp-admin's type.
+ * No web fonts: a GDPR tool must not load them from someone else's server.
+ * Colours are custom properties, so dark admin plugins can override them.
+ */
+
+.erdo-craguard {
+	--ecg-ink: #14233c;
+	--ecg-text: #2c3338;
+	--ecg-muted: #50575e;
+	--ecg-line: #d3d7de;
+	--ecg-surface: #fff;
+	--ecg-tint: #f3f5f8;
+	--ecg-accent: var(--wp-admin-theme-color, #2271b1);
+	--ecg-critical: #8a1020;
+	--ecg-high: #dc3545;
+	--ecg-medium: #fd7e14;
+	--ecg-low: #28a745;
+	--ecg-info: #6c757d;
+	--ecg-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+	max-width: 1180px;
+	color: var(--ecg-text);
+}
+
+.erdo-craguard :focus-visible {
+	outline: 3px solid var(--ecg-accent);
+	outline-offset: 2px;
+}
+
+.erdo-craguard h2,
+.erdo-craguard h3 {
+	color: var(--ecg-ink);
+}
+
+/* Header */
+
+.erdo-craguard-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 16px 32px;
+	padding: 20px 0 16px;
+	border-bottom: 4px double var(--ecg-ink);
+}
+
+.erdo-craguard-head__eyebrow {
+	margin: 0 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard .erdo-craguard-head__title {
+	margin: 0;
+	padding: 0;
+	font: 400 32px/1.15 var(--ecg-serif);
+	color: var(--ecg-ink);
+}
+
+.erdo-craguard-head__intro {
+	max-width: 62ch;
+	margin: 8px 0 0;
+	font-size: 15px;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-head__action {
+	text-align: right;
+}
+
+.erdo-craguard-head__meta {
+	margin: 6px 0 0;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-scanbar {
+	margin: 16px 0 0;
+	padding: 14px 18px;
+	background: var(--ecg-tint);
+	border-left: 4px solid var(--ecg-accent);
+}
+
+.erdo-craguard-scanbar[hidden] {
+	display: none;
+}
+
+.erdo-craguard-scanbar progress {
+	display: block;
+	width: 100%;
+	height: 10px;
+	margin-top: 8px;
+	accent-color: var(--ecg-accent);
+}
+
+/* Panels */
+
+.erdo-craguard-panel {
+	margin: 20px 0;
+	padding: 20px 24px;
+	background: var(--ecg-surface);
+	border: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard-panel > h2:first-child {
+	margin-top: 0;
+	font: 400 21px/1.3 var(--ecg-serif);
+}
+
+.erdo-craguard-panel > h2.erdo-craguard-lead {
+	font-size: 25px;
+}
+
+.erdo-craguard-empty {
+	font-size: 15px;
+}
+
+.erdo-craguard-empty ol {
+	margin-left: 20px;
+}
+
+.erdo-craguard-empty li {
+	margin-bottom: 8px;
+}
+
+.erdo-craguard-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	gap: 20px;
+	align-items: start;
+}
+
+.erdo-craguard-columns .erdo-craguard-panel {
+	margin: 0;
+}
+
+.erdo-craguard-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.erdo-craguard-row form,
+.erdo-craguard-row p {
+	margin: 0;
+}
+
+.erdo-craguard-disclaimer {
+	color: var(--ecg-muted);
+}
+
+/* Severity: a coloured mark plus the word, so colour is never the only cue. */
+
+.erdo-craguard-sev {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-weight: 600;
+	white-space: nowrap;
+	color: var(--ecg-text);
+}
+
+.erdo-craguard-sev::before {
+	content: "";
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: var(--ecg-info);
+	forced-color-adjust: none;
+}
+
+.erdo-craguard-sev--critical::before {
+	border-radius: 0;
+	background: var(--ecg-critical);
+	transform: rotate(45deg);
+}
+
+.erdo-craguard-sev--high::before {
+	background: var(--ecg-high);
+}
+
+.erdo-craguard-sev--medium::before {
+	background: var(--ecg-medium);
+}
+
+.erdo-craguard-sev--low::before {
+	background: var(--ecg-low);
+}
+
+/* To do */
+
+.erdo-craguard-todo {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: todo;
+}
+
+.erdo-craguard-todo li {
+	margin: 0;
+	border-top: 1px solid var(--ecg-line);
+	counter-increment: todo;
+}
+
+.erdo-craguard-todo__item {
+	display: grid;
+	grid-template-columns: 32px 92px minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	width: 100%;
+	min-height: 56px;
+	padding: 10px 8px;
+	font: inherit;
+	text-align: left;
+	color: inherit;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.erdo-craguard-todo__item::before {
+	content: counter(todo);
+	font: 400 26px/1 var(--ecg-serif);
+	color: var(--ecg-ink);
+}
+
+.erdo-craguard-todo__item:hover {
+	background: var(--ecg-tint);
+}
+
+.erdo-craguard-todo__title {
+	font-size: 15px;
+	text-decoration: underline;
+	text-decoration-color: var(--ecg-line);
+	text-underline-offset: 3px;
+}
+
+.erdo-craguard-todo__item:hover .erdo-craguard-todo__title {
+	text-decoration-color: currentColor;
+}
+
+.erdo-craguard-todo__area {
+	color: var(--ecg-muted);
+}
+
+/* Ledger of frameworks */
+
+.erdo-craguard-ledger {
+	margin: 0;
+}
+
+.erdo-craguard-ledger__row {
+	--ecg-state: var(--ecg-info);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 96px;
+	gap: 8px 16px;
+	margin: 0;
+	padding: 14px 0;
+	border-top: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard-ledger__row--act {
+	--ecg-state: var(--ecg-critical);
+}
+
+.erdo-craguard-ledger__row--work {
+	--ecg-state: var(--ecg-high);
+}
+
+.erdo-craguard-ledger__row--progress {
+	--ecg-state: var(--ecg-medium);
+}
+
+.erdo-craguard-ledger__row--good {
+	--ecg-state: var(--ecg-low);
+}
+
+.erdo-craguard-ledger__name a {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.erdo-craguard-ledger__name span {
+	display: block;
+	margin-top: 2px;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-ledger__score {
+	grid-column: 2;
+	grid-row: 1;
+	text-align: right;
+}
+
+.erdo-craguard-ledger__score strong {
+	display: block;
+	font: 400 26px/1 var(--ecg-serif);
+	font-variant-numeric: lining-nums tabular-nums;
+	color: var(--ecg-ink);
+}
+
+.erdo-craguard-ledger__score span {
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-ledger__bar {
+	grid-column: 1 / -1;
+	height: 6px;
+	background: var(--ecg-tint);
+}
+
+.erdo-craguard-ledger__bar i {
+	display: block;
+	height: 100%;
+	background: var(--ecg-state);
+	forced-color-adjust: none;
+}
+
+.erdo-craguard-others {
+	padding: 12px 0;
+	border-top: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard-others dt {
+	margin-top: 10px;
+	font-weight: 600;
+}
+
+.erdo-craguard-others dd {
+	margin: 2px 0 0;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-trend {
+	display: block;
+	width: 100%;
+	height: 80px;
+}
+
+.erdo-craguard-trend line {
+	stroke: var(--ecg-line);
+}
+
+.erdo-craguard-trend polyline {
+	fill: none;
+	stroke: var(--ecg-accent);
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
+}
+
+/* Dates */
+
+.erdo-craguard-dates {
+	margin: 0;
+	list-style: none;
+}
+
+.erdo-craguard-dates li {
+	margin: 0;
+	padding: 2px 0 2px 14px;
+	border-left: 3px solid var(--ecg-line);
+}
+
+.erdo-craguard-dates .is-ahead {
+	border-left-color: var(--ecg-accent);
+}
+
+.erdo-craguard-dates summary {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 0 12px;
+	padding: 8px 0;
+	cursor: pointer;
+}
+
+.erdo-craguard-dates time,
+.erdo-craguard-dates__state {
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-dates__title {
+	grid-column: 1 / -1;
+	grid-row: 2;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/* Lists, filters, tables */
+
+.erdo-craguard .nav-tab-wrapper {
+	margin-top: 20px;
+}
+
+.erdo-craguard-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin: 16px 0 0;
+}
+
+.erdo-craguard-filters p {
+	margin: 0;
+}
+
+.erdo-craguard-filters label,
+.erdo-craguard-form label,
+.erdo-craguard-bulk label,
+.erdo-craguard-ask label,
+.erdo-craguard-dismiss label {
+	display: block;
+	margin-bottom: 4px;
+	font-weight: 600;
+}
+
+.erdo-craguard-list td,
+.erdo-craguard-list th[scope="row"] {
+	padding-top: 12px;
+	padding-bottom: 12px;
+	vertical-align: middle;
+	border-bottom: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard .erdo-craguard-list__open {
+	font-size: 14px;
+	text-align: left;
+	color: var(--ecg-ink);
+	text-underline-offset: 3px;
+}
+
+.erdo-craguard-scroll {
+	overflow-x: auto;
+}
+
+.erdo-craguard-score-inline {
+	font-size: 15px;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-result {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.erdo-craguard-result--pass::before {
+	content: "✓ " / "";
+}
+
+.erdo-craguard-result--fail::before {
+	content: "! " / "";
+}
+
+.erdo-craguard-result--not_checked::before {
+	content: "? " / "";
+}
+
+.erdo-craguard-result--not_applicable,
+.erdo-craguard-result--not_run {
+	font-weight: 400;
+	color: var(--ecg-muted);
+}
+
+.erdo-craguard-docs {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+	gap: 8px 32px;
+	margin: 0;
+}
+
+.erdo-craguard-docs li {
+	margin: 0;
+	padding: 14px 0;
+	border-top: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard-docs h3 {
+	margin: 0;
+}
+
+/* Incident stages */
+
+.erdo-craguard-stages {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 16px;
+	margin: 16px 0;
+	list-style: none;
+}
+
+.erdo-craguard-stages li {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 12px 14px;
+	border-top: 4px solid var(--ecg-line);
+	background: var(--ecg-tint);
+}
+
+.erdo-craguard-stages .is-done {
+	border-top-color: var(--ecg-low);
+}
+
+.erdo-craguard-stages .is-due {
+	border-top-color: var(--ecg-medium);
+}
+
+.erdo-craguard-stages .is-overdue {
+	border-top-color: var(--ecg-critical);
+}
+
+.erdo-craguard-stages form {
+	margin-top: auto;
+}
+
+/* Drawer */
+
+.erdo-craguard-drawer {
+	position: fixed;
+	inset: 0 0 0 auto;
+	box-sizing: border-box;
+	width: min(560px, 100vw);
+	height: 100vh;
+	height: 100dvh;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 28px 32px 40px;
+	overflow-y: auto;
+	font-size: 14px;
+	line-height: 1.6;
+	color: var(--ecg-text);
+	background: var(--ecg-surface);
+	border: 0;
+	border-left: 4px double var(--ecg-ink);
+}
+
+.erdo-craguard-drawer::backdrop {
+	background: rgba(20, 35, 60, 0.5);
+}
+
+.erdo-craguard-drawer h2 {
+	margin: 10px 48px 18px 0;
+	font: 400 23px/1.3 var(--ecg-serif);
+}
+
+.erdo-craguard-drawer p,
+.erdo-craguard-drawer li {
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+
+.erdo-craguard-drawer__close {
+	position: absolute;
+	top: 14px;
+	right: 14px;
+	width: 44px;
+	height: 44px;
+	font-size: 26px;
+	line-height: 1;
+	color: var(--ecg-ink);
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.erdo-craguard-drawer__close:hover {
+	background: var(--ecg-tint);
+}
+
+.erdo-craguard-drawer textarea {
+	width: 100%;
+}
+
+.erdo-craguard-dismiss {
+	margin-top: 28px;
+	padding-top: 16px;
+	border-top: 1px solid var(--ecg-line);
+}
+
+.erdo-craguard-dismiss button {
+	margin-top: 8px;
+}
+
+.erdo-craguard-ai__preview pre {
+	max-height: 260px;
+	padding: 12px;
+	overflow: auto;
+	white-space: pre-wrap;
+	background: var(--ecg-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.erdo-craguard-drawer[open] {
+		animation: erdo-craguard-slide 180ms ease-out;
+	}
+
+	@keyframes erdo-craguard-slide {
+		from {
+			transform: translateX(40px);
+			opacity: 0;
+		}
+	}
+}
+
+@media (max-width: 960px) {
+	.erdo-craguard-columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 782px) {
+	.erdo-craguard-head__action {
+		width: 100%;
+		text-align: left;
+	}
+
+	.erdo-craguard-panel {
+		padding: 16px;
+	}
+
+	.erdo-craguard-todo__item {
+		grid-template-columns: 28px minmax(0, 1fr);
+	}
+
+	.erdo-craguard-todo__item > * {
+		grid-column: 2;
+	}
+
+	.erdo-craguard-todo__item::before {
+		grid-row: 1 / span 3;
+	}
+
+	.erdo-craguard-stages {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.erdo-craguard-filters p {
+		flex: 1 1 140px;
+	}
+
+	.erdo-craguard-filters select,
+	.erdo-craguard-filters input {
+		width: 100%;
+		max-width: none;
+	}
+
+	.erdo-craguard-filters__go,
+	.erdo-craguard-filters p.erdo-craguard-filters__go {
+		flex-basis: 100%;
+	}
+
+	.erdo-craguard-list thead th:nth-of-type(n + 3),
+	.erdo-craguard-list td:nth-of-type(n + 3) {
+		display: none;
+	}
+
+	.erdo-craguard-drawer {
+		padding: 20px 18px 32px;
+	}
+}
+
+@media print {
+	.erdo-craguard button,
+	.erdo-craguard .button,
+	.erdo-craguard-filters,
+	.erdo-craguard .nav-tab-wrapper {
+		display: none;
+	}
+}

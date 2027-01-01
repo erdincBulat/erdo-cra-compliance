@@ -89,6 +89,48 @@ class Erdo_CRAGuard_Scan_Engine {
 	}
 
 	/**
+	 * Let a check do slow groundwork before it runs (see Erdo_CRAGuard_Check::prepare()).
+	 *
+	 * @param string $check_id Check id.
+	 * @param float  $deadline microtime( true ) after which to stop.
+	 * @return bool True when the check is ready to run.
+	 */
+	public function prepare( $check_id, $deadline ) {
+		$check   = Erdo_CRAGuard_Check_Registry::get( $check_id );
+		$profile = Erdo_CRAGuard_Site_Profile::current();
+		if ( ! $check || ! $profile->has_framework( $check->get_framework() ) || ! $check->applies( $profile ) ) {
+			return true;
+		}
+		try {
+			return (bool) $check->prepare( $deadline );
+		} catch ( \Throwable $e ) {
+			return true; // run() will hit and report the same problem.
+		}
+	}
+
+	/**
+	 * Record a check that keeps crashing the request as "not checked".
+	 *
+	 * @param string $check_id Check id.
+	 * @return array Same shape as run().
+	 */
+	public function give_up( $check_id ) {
+		$statuses = array(
+			$check_id => array(
+				'status' => Erdo_CRAGuard_Check_Result::STATUS_NOT_CHECKED,
+				'note'   => __( 'This check stopped unexpectedly twice, probably because the server\'s time or memory limit was reached.', 'erdo-cra-compliance' ),
+				'ran_at' => current_time( 'mysql', true ),
+			),
+		);
+		$this->store->save_check_statuses( $statuses );
+
+		return array(
+			'checks'       => $statuses,
+			'new_findings' => array(),
+		);
+	}
+
+	/**
 	 * Run a single check, converting applicability and crashes into results.
 	 *
 	 * @param Erdo_CRAGuard_Check        $check   Check.

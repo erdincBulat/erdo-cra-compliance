@@ -85,7 +85,7 @@ class Erdo_CRAGuard_Check_Https extends Erdo_CRAGuard_Check {
 					sprintf(
 						/* translators: %s: comma-separated list of URLs */
 						__( 'These addresses use plain HTTP: %s', 'erdo-cra-compliance' ),
-						implode( ', ', $insecure )
+						implode( ', ', array_unique( $insecure ) )
 					),
 					array( 'insecure_urls' => $insecure )
 				),
