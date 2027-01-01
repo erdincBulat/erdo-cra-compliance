@@ -78,7 +78,8 @@ class Erdo_CRAGuard_Ai_Settings {
 	 * Sanitize submitted AI settings. Keys are encrypted; consent is kept
 	 * only while the provider (and endpoint) stays the same.
 	 *
-	 * Accepts form input (api_key, consent checkbox) and, unchanged, values
+	 * Accepts form input (api_key, consent checkbox, and consent_form with the
+	 * recipient the checkbox was shown for) and, unchanged, values
 	 * that are already sanitized (encrypted keys, a consent record) so that
 	 * internal update_option() calls are safe.
 	 *
@@ -118,7 +119,9 @@ class Erdo_CRAGuard_Ai_Settings {
 		$key_name = self::KEY_NAMES[ $out['provider'] ];
 		if ( '' !== $key_name && array_key_exists( 'api_key', $input ) ) {
 			$raw = trim( (string) $input['api_key'] );
-			if ( false === strpos( $raw, '•' ) ) {
+			// The field shows the previous provider's key, so after a change "empty" does not mean "remove".
+			$untouched = '' === $raw && $out['provider'] !== $current['provider'];
+			if ( ! $untouched && false === strpos( $raw, '•' ) ) {
 				$out[ $key_name ] = '' === $raw ? '' : Erdo_CRAGuard_Secrets::encrypt( sanitize_text_field( $raw ) );
 			}
 		}
@@ -127,9 +130,12 @@ class Erdo_CRAGuard_Ai_Settings {
 		if ( isset( $input['consent'] ) && is_array( $input['consent'] ) ) {
 			// Already-sanitized record: keep it only if it still matches.
 			$out['consent'] = isset( $input['consent']['destination'] ) && $destination === $input['consent']['destination'] ? $input['consent'] : array();
-		} elseif ( ! empty( $input['consent_form'] ) && empty( $input['consent'] ) ) {
-			// The settings form was submitted with the box unticked: consent withdrawn.
+		} elseif ( isset( $input['consent_form'] ) && ( empty( $input['consent'] ) || $destination !== $input['consent_form'] ) ) {
+			// The box was unticked, or it was shown for another recipient than the one now selected.
 			$out['consent'] = array();
+			if ( ! empty( $input['consent'] ) && function_exists( 'add_settings_error' ) ) {
+				add_settings_error( self::OPTION, 'erdo_craguard_ai_recipient', __( 'The AI provider has changed. Check below who receives the data, then confirm again.', 'erdo-cra-compliance' ), 'warning' );
+			}
 		} elseif ( ! empty( $input['consent'] ) ) {
 			$out['consent'] = array(
 				'destination' => $destination,
@@ -160,7 +166,7 @@ class Erdo_CRAGuard_Ai_Settings {
 	 * @param array $settings Settings.
 	 * @return string
 	 */
-	private static function destination_key( array $settings ) {
+	public static function destination_key( array $settings ) {
 		return $settings['provider'] . ( 'openai_compat' === $settings['provider'] ? '|' . $settings['base_url'] : '' );
 	}
 

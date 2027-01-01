@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * still pending and runs them in steps of at most a few seconds each,
  * scheduling the next step with WP-Cron until none are left.
  *
- * Only one step runs at a time (an atomic add_option() lock), and only
+ * Only one step runs at a time (an atomic INSERT IGNORE lock), and only
  * one job exists at a time: starting a scan while one is running returns
  * the running job instead of starting a second.
  *
@@ -28,7 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A check that kills the request (time limit, memory) is recorded as
  * `current` before it starts. The next step finds it there, retries it
  * once and then reports it as "not checked", so one bad check can neither
- * block the scan nor be mistaken for a pass.
+ * block the scan nor be mistaken for a pass. That next step is scheduled
+ * before the check runs, because a killed request can't schedule anything.
  *
  * Sites without a working WP-Cron still finish: the admin screen polls
  * the job and runs steps itself (poll()) when cron makes no progress.
@@ -62,6 +63,13 @@ class Erdo_CRAGuard_Scan_Queue {
 	 * Seconds without progress after which an open admin screen takes over.
 	 */
 	const POLL_TAKEOVER = 5;
+
+	/**
+	 * Value of the lock this request holds, or null.
+	 *
+	 * @var string|null
+	 */
+	private static $lock = null;
 
 	/**
 	 * Start a background scan (or return the one already running).
@@ -101,8 +109,6 @@ class Erdo_CRAGuard_Scan_Queue {
 			++$guard;
 		} while ( $job && 'running' === $job['status'] && $guard < 1000 );
 
-		wp_clear_scheduled_hook( self::STEP_HOOK );
-
 		return self::get_job();
 	}
 
@@ -120,10 +126,25 @@ class Erdo_CRAGuard_Scan_Queue {
 		}
 
 		if ( ! self::acquire_lock() ) {
+			// WP-Cron keeps all events in one option. A cron request that started just before the
+			// other step writes its older copy back and so drops the follow-up that step scheduled.
+			if ( ! wp_next_scheduled( self::STEP_HOOK ) ) {
+				self::schedule_event( self::LOCK_TTL + 30 );
+			}
 			return null;
 		}
 
 		try {
+			// Another request may have moved the job on before the lock was ours.
+			wp_cache_delete( self::JOB_OPTION, 'options' );
+			$job = self::get_job();
+			if ( ! $job || 'running' !== $job['status'] ) {
+				return $job;
+			}
+
+			// If this request is killed, this event picks the scan up again.
+			self::schedule_event( self::LOCK_TTL + 30 );
+
 			$budget = null === $budget ? self::time_budget() : (int) $budget;
 			$start  = microtime( true );
 			$engine = new Erdo_CRAGuard_Scan_Engine();
@@ -142,7 +163,9 @@ class Erdo_CRAGuard_Scan_Queue {
 					$job['updated_at'] = time();
 					update_option( self::JOB_OPTION, $job, false );
 					// The lock must outlive the check, however long earlier ones took.
-					update_option( self::LOCK_OPTION, time(), false );
+					if ( ! self::renew_lock() ) {
+						return null;
+					}
 
 					if ( ! $engine->prepare( $check_id, $start + $budget ) ) {
 						$job['current']    = null; // Progress, not a crash.
@@ -152,6 +175,11 @@ class Erdo_CRAGuard_Scan_Queue {
 					}
 
 					$summary = $engine->run( array( $check_id ) );
+				}
+
+				// Took so long that another request has taken over: its job is the current one.
+				if ( ! self::renew_lock() ) {
+					return null;
 				}
 
 				array_shift( $job['pending'] );
@@ -172,6 +200,7 @@ class Erdo_CRAGuard_Scan_Queue {
 				$job['status']      = 'completed';
 				$job['finished_at'] = time();
 				update_option( self::JOB_OPTION, $job, false );
+				wp_clear_scheduled_hook( self::STEP_HOOK );
 				Erdo_CRAGuard_Page_Sampler::forget();
 
 				/**
@@ -278,12 +307,20 @@ class Erdo_CRAGuard_Scan_Queue {
 	 * Queue the next step and nudge WP-Cron.
 	 */
 	private static function schedule_step() {
-		if ( ! wp_next_scheduled( self::STEP_HOOK ) ) {
-			wp_schedule_single_event( time(), self::STEP_HOOK );
-		}
+		self::schedule_event( 0 );
 		if ( ! wp_doing_cron() && function_exists( 'spawn_cron' ) ) {
 			spawn_cron();
 		}
+	}
+
+	/**
+	 * Schedule the step event, replacing the one already scheduled.
+	 *
+	 * @param int $delay Seconds from now.
+	 */
+	private static function schedule_event( $delay ) {
+		wp_clear_scheduled_hook( self::STEP_HOOK );
+		wp_schedule_single_event( time() + $delay, self::STEP_HOOK );
 	}
 
 	/**
@@ -308,29 +345,83 @@ class Erdo_CRAGuard_Scan_Queue {
 	}
 
 	/**
-	 * Take the step lock. add_option() is an atomic INSERT, so only one
-	 * request can create it; an old lock from a crashed request is replaced.
+	 * Take the step lock. Plain SQL as in WP_Upgrader::create_lock():
+	 * add_option() updates an existing row (ON DUPLICATE KEY UPDATE), so two
+	 * requests could both "create" it. A lock left by a killed request is
+	 * removed only if it is still the same one.
 	 *
 	 * @return bool
 	 */
 	private static function acquire_lock() {
-		if ( add_option( self::LOCK_OPTION, time(), '', false ) ) {
+		global $wpdb;
+
+		if ( self::insert_lock() ) {
 			return true;
 		}
 
-		$since = (int) get_option( self::LOCK_OPTION );
-		if ( $since && ( time() - $since ) > self::LOCK_TTL ) {
-			delete_option( self::LOCK_OPTION );
-			return add_option( self::LOCK_OPTION, time(), '', false );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a cached lock would be useless.
+		$current = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+		if ( null === $current ) {
+			return self::insert_lock();
+		}
+		if ( time() - (int) $current <= self::LOCK_TTL ) {
+			return false;
 		}
 
-		return false;
+		self::delete_lock( $current );
+		return self::insert_lock();
 	}
 
 	/**
-	 * Release the step lock.
+	 * Create the lock row if there is none.
+	 *
+	 * @return bool Whether this request created it.
+	 */
+	private static function insert_lock() {
+		global $wpdb;
+
+		$value = time() . '|' . wp_generate_uuid4();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$created = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK_OPTION, $value ) );
+
+		self::$lock = $created ? $value : null;
+		return (bool) $created;
+	}
+
+	/**
+	 * Restart the lock's clock.
+	 *
+	 * @return bool False if another request has taken the lock over.
+	 */
+	private static function renew_lock() {
+		global $wpdb;
+
+		$value = time() . '|' . wp_generate_uuid4();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$renewed = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, self::LOCK_OPTION, (string) self::$lock ) );
+
+		self::$lock = $renewed ? $value : null;
+		return (bool) $renewed;
+	}
+
+	/**
+	 * Delete the lock if it still has this value.
+	 *
+	 * @param string $value Lock value.
+	 */
+	private static function delete_lock( $value ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, $value ) );
+	}
+
+	/**
+	 * Release the step lock, unless another request holds it by now.
 	 */
 	private static function release_lock() {
-		delete_option( self::LOCK_OPTION );
+		if ( null !== self::$lock ) {
+			self::delete_lock( self::$lock );
+			self::$lock = null;
+		}
 	}
 }

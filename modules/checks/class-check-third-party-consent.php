@@ -18,12 +18,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (Erdo_CRAGuard_Service_Catalog). A consent tool being installed is not
  * enough: services must not load until consent is given, so a service
  * whose tag is not neutralised (type="text/plain", data-src, …) counts as
- * loaded before consent even when a consent tool is active.
+ * loaded before consent even when a consent tool is active. Some tools
+ * block scripts only in the visitor's browser; the HTML does not show
+ * whether that works, so those services are reported as unverified.
  *
  * Payment providers needed for a purchase are excluded (they still need
  * disclosure — see gdpr.policy_disclosure). If the pages cannot be loaded,
- * the scripts captured on real front-end visits are used instead; if
- * neither is available the check reports "not checked".
+ * the check reports "not checked".
  */
 class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 
@@ -144,33 +145,48 @@ class Erdo_CRAGuard_Check_Third_Party_Consent extends Erdo_CRAGuard_Check {
 			);
 		}
 
-		if ( 'captured' === $source ) {
-			// Registered script URLs say nothing about whether the consent tool blocks them.
-			return Erdo_CRAGuard_Check_Result::not_checked(
+		$runtime    = Erdo_CRAGuard_Service_Catalog::runtime_blockers( $pages );
+		$unverified = array();
+		if ( ! empty( $runtime ) ) {
+			$unverified    = array_filter(
+				$needs_consent,
+				function ( $service ) {
+					return ! $service['static'];
+				}
+			);
+			$needs_consent = array_diff_key( $needs_consent, $unverified );
+		}
+
+		$findings = array();
+		if ( ! empty( $needs_consent ) ) {
+			$findings[] = $this->finding(
+				Erdo_CRAGuard_Finding::SEVERITY_HIGH,
+				__( 'Third-party services load before consent', 'erdo-cra-compliance' ),
+				'before_consent',
 				sprintf(
 					/* translators: 1: consent tool names, 2: service names */
-					__( '%1$s is active and the site uses %2$s, but the pages could not be loaded to see whether these are blocked until consent.', 'erdo-cra-compliance' ),
+					__( '%1$s is active, but %2$s still load before the visitor has agreed. Configure the consent tool to block them until consent.', 'erdo-cra-compliance' ),
 					implode( ', ', $tools ),
-					$labels
-				)
+					implode( ', ', wp_list_pluck( $needs_consent, 'label' ) )
+				),
+				$evidence
+			);
+		}
+		if ( ! empty( $unverified ) ) {
+			$findings[] = $this->finding(
+				Erdo_CRAGuard_Finding::SEVERITY_INFO,
+				__( 'Check whether your consent tool blocks these services', 'erdo-cra-compliance' ),
+				'runtime_blocking',
+				sprintf(
+					/* translators: 1: consent tool names, 2: service names */
+					__( '%1$s blocks services in the visitor\'s browser, which this scan can\'t see. Open your site in a private window, don\'t agree to anything, and check in the browser\'s developer tools (Network) that nothing is loaded from: %2$s.', 'erdo-cra-compliance' ),
+					implode( ', ', $runtime ),
+					implode( ', ', wp_list_pluck( $unverified, 'label' ) )
+				),
+				$evidence
 			);
 		}
 
-		return Erdo_CRAGuard_Check_Result::with_findings(
-			array(
-				$this->finding(
-					Erdo_CRAGuard_Finding::SEVERITY_HIGH,
-					__( 'Third-party services load before consent', 'erdo-cra-compliance' ),
-					'before_consent',
-					sprintf(
-						/* translators: 1: consent tool names, 2: service names */
-						__( '%1$s is active, but %2$s still load before the visitor has agreed. Configure the consent tool to block them until consent.', 'erdo-cra-compliance' ),
-						implode( ', ', $tools ),
-						$labels
-					),
-					$evidence
-				),
-			)
-		);
+		return Erdo_CRAGuard_Check_Result::with_findings( $findings );
 	}
 }

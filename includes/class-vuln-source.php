@@ -31,6 +31,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 abstract class Erdo_CRAGuard_Vuln_Source {
 
 	/**
+	 * Whether the last warm() stopped because the source is unusable.
+	 *
+	 * @var bool
+	 */
+	protected $down = false;
+
+	/**
+	 * Whether the last warm() found the source unusable, so that run() will
+	 * fall back to the next one.
+	 *
+	 * @return bool
+	 */
+	public function is_down() {
+		return $this->down;
+	}
+
+	/**
 	 * Machine id, e.g. 'wpvulnerability'.
 	 *
 	 * @return string

@@ -95,7 +95,7 @@ class Erdo_CRAGuard_Ai_Provider_Gemini extends Erdo_CRAGuard_Ai_Provider {
 								'parts' => array( array( 'text' => $user ) ),
 							),
 						),
-						'generationConfig'  => array( 'maxOutputTokens' => (int) $max_tokens ),
+						'generationConfig'  => array( 'maxOutputTokens' => (int) $max_tokens + self::THINKING_ROOM ),
 					)
 				),
 			)
@@ -119,7 +119,7 @@ class Erdo_CRAGuard_Ai_Provider_Gemini extends Erdo_CRAGuard_Ai_Provider {
 			}
 		}
 		if ( '' === trim( $text ) ) {
-			return new WP_Error( 'erdo_craguard_ai_empty', __( 'The model returned no text.', 'erdo-cra-compliance' ) );
+			return self::empty_answer( 'MAX_TOKENS' === $finish );
 		}
 
 		return array(

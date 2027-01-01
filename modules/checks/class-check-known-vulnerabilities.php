@@ -115,8 +115,17 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 	 * @return bool
 	 */
 	public function prepare( $deadline ) {
-		$sources = Erdo_CRAGuard_Vuln_Source::available_sources();
-		return empty( $sources ) || $sources[0]->warm( self::components(), $deadline );
+		$components = self::components();
+		foreach ( Erdo_CRAGuard_Vuln_Source::available_sources() as $source ) {
+			if ( ! $source->warm( $components, $deadline ) ) {
+				return false;
+			}
+			if ( ! $source->is_down() ) {
+				return true;
+			}
+			// run() will fall back to the next source, so prepare that one too.
+		}
+		return true;
 	}
 
 	/**
@@ -140,11 +149,12 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 	 *
 	 * @param Erdo_CRAGuard_Vuln_Source $source     Source.
 	 * @param array[]                   $components Components.
-	 * @return array|null { findings, failed, source, note } or null if the source was unusable.
+	 * @return array|null { findings, failed, keep, source, note } or null if the source was unusable.
 	 */
 	private function scan_with( Erdo_CRAGuard_Vuln_Source $source, array $components ) {
 		$findings = array();
 		$failed   = array();
+		$keep     = array();
 
 		foreach ( $components as $component ) {
 			$lookup = $source->lookup( $component['type'], $component['slug'], $component['version'] );
@@ -155,6 +165,7 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 			}
 			if ( 'ok' !== $lookup['status'] ) {
 				$failed[] = $component['name'];
+				$keep[]   = $component['type'] . ':' . $component['slug'] . ':*';
 				continue;
 			}
 			foreach ( $lookup['vulns'] as $vuln ) {
@@ -170,6 +181,7 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 		return array(
 			'findings' => $findings,
 			'failed'   => $failed,
+			'keep'     => $keep,
 			'source'   => $source->get_label(),
 			'note'     => '',
 		);
@@ -208,7 +220,7 @@ class Erdo_CRAGuard_Check_Known_Vulnerabilities extends Erdo_CRAGuard_Check {
 			)
 		);
 
-		return Erdo_CRAGuard_Check_Result::with_findings( $findings, $note );
+		return Erdo_CRAGuard_Check_Result::with_findings( $findings, $note )->keep( $outcome['keep'] );
 	}
 
 	/**

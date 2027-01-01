@@ -134,7 +134,8 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   (`erdo_craguard`), `class-admin-view.php` holds shared markup (severity, header, dialogs),
   `class-admin-actions.php` the plain forms and downloads (admin-post.php, each with capability + nonce).
   What JavaScript needs goes through REST (`wp.apiFetch`), not admin-ajax. Finding details are rendered
-  server-side into `<template>` elements and shown in a `<dialog>`; `assets/js/admin.js` inserts text only
+  server-side into `<template>` elements and shown in a `<dialog>`; messages go through `notice()` (inside the
+  open dialog, since a modal hides the rest from screen readers) and `reload()` (announced after the reload); `assets/js/admin.js` inserts text only
   with `textContent`/`value`. No web fonts and no EU emblem (it would suggest official approval).
 - **Modules** (`modules/`): `checks/`, `vulnerabilities/` and `patchstack/` (lookups), `reports/` (PDF via
   FPDF, VDP/SBOM/security.txt/declaration templates), `ai/` (optional).
@@ -145,11 +146,15 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   lists them (extensions add more via the `erdo_craguard_check_classes` filter);
   `Erdo_CRAGuard_Scan_Engine` runs them and `Erdo_CRAGuard_Findings_Store` reconciles results into
   `{prefix}erdo_craguard_findings` (open / resolved / dismissed, keyed by check_id + subject).
-  A check that can't verify something returns `Check_Result::not_checked()` — never a pass.
+  A check that can't verify something returns `Check_Result::not_checked()` — never a pass. If only some
+  lookups failed, name their subjects with `->keep()`; otherwise `sync()` marks their findings as resolved.
+  A dismissed finding reopens when its severity rises. Login names go into `evidence['accounts']` only
+  (shown with `view_technical`), never into titles or details: editors, PDF, CSV and AI prompts get those.
   `Erdo_CRAGuard_Scorer` gives a per-framework score with every deduction listed.
   WP-CLI: `wp erdo-craguard scan|status|check|findings|dismiss|score`.
 - **Scan queue** (`Erdo_CRAGuard_Scan_Queue`): full scans run as one job in short WP-Cron steps
-  (`erdo_craguard_scan_step`, atomic `add_option` lock). `erdo_craguard_scan_completed` fires once
+  (`erdo_craguard_scan_step`, `INSERT IGNORE` lock — `add_option()` is not atomic; the job is read again
+  once the lock is held, and a follow-up step is scheduled before a check runs in case it kills the request). `erdo_craguard_scan_completed` fires once
   per finished scan — `Erdo_CRAGuard_Notifier` emails new critical/high findings from it. WP-CLI
   uses `Scan_Queue::run_now()`. A check that needs many outbound requests caches them in `prepare( $deadline )`,
   which the queue repeats across steps; a check that crashes the request twice is recorded as "not checked".
@@ -178,7 +183,9 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   fetched as a first-time visitor) parsed by `Erdo_CRAGuard_Html_Scan` (WP_HTML_Tag_Processor
   tokens — no regex HTML parsing). Subclass `Erdo_CRAGuard_Page_Check` for per-page issue counts.
   Third-party services: `Erdo_CRAGuard_Service_Catalog` (a tag a consent tool neutralised —
-  `type="text/plain"`, `data-src` — counts as blocked; inline code counts only if it loads/calls).
+  `type="text/plain"`, `data-src` — counts as blocked; inline code counts only if it contains a loader URL).
+  Tools that block in the browser (`RUNTIME_BLOCKERS`, e.g. CookieYes) look broken in server HTML: report
+  "can't see" as info, not as a finding. Cut text with `Html_Scan::cut()`, never `substr()` (wpdb refuses broken UTF-8).
 - Every catalogue slug (AI plugins, overlays, security/backup/log plugins) must be checked against
   the WP.org API before it is added — v1 shipped several wrong slugs.
 - **AI layer** (`modules/ai/`, optional, off by default): providers `Erdo_CRAGuard_Ai_Provider_*`
@@ -186,7 +193,8 @@ be in **Turkish**. Code, file contents, and technical identifiers remain in Engl
   default model `claude-opus-5-5`, OpenAI / OpenAI-compatible Chat Completions, Gemini). Raw HTTP via
   `wp_remote_*` on purpose (PHP 7.4 floor, WP.org HTTP rule) — no vendor SDKs. Every call goes through
   `Erdo_CRAGuard_Ai_Service` (admin-only, enabled + per-provider consent, `Erdo_CRAGuard_Ai_Redactor`,
-  daily limit refunded on failure, 7-day cache); prompts live in `Erdo_CRAGuard_Ai_Prompts`. Never send
+  daily limit refunded on failure, 7-day cache); consent counts only for the recipient shown on the form;
+  providers add `THINKING_ROOM` to the output limit because current models' thinking counts towards it; prompts live in `Erdo_CRAGuard_Ai_Prompts`. Never send
   post/page content, user lists or contact details; documents use [PLACEHOLDERS]. Settings: option
   `erdo_craguard_ai` (section added via `erdo_craguard_settings_sections`). REST `erdo-craguard/v1/ai/*`,
   WP-CLI `wp erdo-craguard ai`. Test providers only with bogus keys and non-site text.

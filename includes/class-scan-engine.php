@@ -43,7 +43,7 @@ class Erdo_CRAGuard_Scan_Engine {
 	 * @param string[]|null $check_ids Check ids to run; null runs all of them.
 	 * @return array {
 	 *     @type array $checks       check_id => { status, note, ran_at }.
-	 *     @type int[] $new_findings Ids of findings that became open in this run.
+	 *     @type int[] $new_findings Ids of findings that became open or more severe in this run.
 	 * }
 	 */
 	public function run( $check_ids = null ) {
@@ -61,6 +61,9 @@ class Erdo_CRAGuard_Scan_Engine {
 
 			if ( $result->is_conclusive() ) {
 				$newly_open = array_merge( $newly_open, $this->store->sync( $check, $result, $now ) );
+			} elseif ( Erdo_CRAGuard_Check_Result::STATUS_NOT_APPLICABLE === $result->get_status() && $profile->has_framework( $check->get_framework() ) ) {
+				// Findings of rules that don't apply at all are hidden by the screens and kept.
+				$this->store->resolve_check( $id, $now );
 			}
 
 			$statuses[ $id ] = array(

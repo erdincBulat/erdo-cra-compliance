@@ -20,6 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 abstract class Erdo_CRAGuard_Ai_Provider {
 
 	/**
+	 * Tokens added to a request's output limit for the model's own thinking.
+	 * Current models think before they answer and that counts towards the
+	 * limit; without room for it the answer is cut off or empty. The prompts
+	 * state how long the answer should be.
+	 */
+	const THINKING_ROOM = 8000;
+
+	/**
 	 * AI settings.
 	 *
 	 * @var array
@@ -113,6 +121,21 @@ abstract class Erdo_CRAGuard_Ai_Provider {
 		 * @param int $timeout Default 120.
 		 */
 		return (int) apply_filters( 'erdo_craguard_ai_timeout', 120 );
+	}
+
+	/**
+	 * Error for an answer without text.
+	 *
+	 * @param bool $truncated Whether the output limit was reached.
+	 * @return WP_Error
+	 */
+	protected static function empty_answer( $truncated ) {
+		return new WP_Error(
+			'erdo_craguard_ai_empty',
+			$truncated
+				? __( 'The model reached the length limit before it wrote an answer. Try again or choose another model.', 'erdo-cra-compliance' )
+				: __( 'The model returned no text.', 'erdo-cra-compliance' )
+		);
 	}
 
 	/**

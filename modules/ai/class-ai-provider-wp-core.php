@@ -76,7 +76,7 @@ class Erdo_CRAGuard_Ai_Provider_Wp_Core extends Erdo_CRAGuard_Ai_Provider {
 		try {
 			$builder = wp_ai_client_prompt( $user )
 				->using_system_instruction( $system )
-				->using_max_tokens( (int) $max_tokens );
+				->using_max_tokens( (int) $max_tokens + self::THINKING_ROOM );
 			if ( '' !== $this->settings['model'] ) {
 				$builder = $builder->using_model_preference( $this->settings['model'] );
 			}
@@ -89,7 +89,7 @@ class Erdo_CRAGuard_Ai_Provider_Wp_Core extends Erdo_CRAGuard_Ai_Provider {
 			return $text;
 		}
 		if ( '' === trim( (string) $text ) ) {
-			return new WP_Error( 'erdo_craguard_ai_empty', __( 'The model returned no text.', 'erdo-cra-compliance' ) );
+			return self::empty_answer( false );
 		}
 
 		return array(

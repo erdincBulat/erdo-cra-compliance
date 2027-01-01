@@ -109,6 +109,9 @@ class Erdo_CRAGuard_Ai_Service {
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) && isset( $cached['text'] ) ) {
 			$cached['cached'] = true;
+			if ( 'summary' === $feature ) {
+				self::store_summary( $cached );
+			}
 			return $cached;
 		}
 
@@ -137,7 +140,7 @@ class Erdo_CRAGuard_Ai_Service {
 		set_transient( $cache_key, $out, self::CACHE_TTL );
 
 		if ( 'summary' === $feature ) {
-			update_option( self::SUMMARY_OPTION, $out, false );
+			self::store_summary( $out );
 		}
 
 		/**
@@ -149,6 +152,42 @@ class Erdo_CRAGuard_Ai_Service {
 		do_action( 'erdo_craguard_ai_generated', $feature, $out );
 
 		return $out;
+	}
+
+	/**
+	 * Keep a summary for the report, with the results it describes.
+	 *
+	 * @param array $summary Result of run().
+	 */
+	private static function store_summary( array $summary ) {
+		$summary['results'] = self::results_fingerprint();
+		update_option( self::SUMMARY_OPTION, $summary, false );
+	}
+
+	/**
+	 * The stored summary.
+	 *
+	 * @return array|null { text, notice, generated_at, is_current: bool, … } — is_current is false
+	 *                    once the findings or scores differ from those it describes.
+	 */
+	public static function get_summary() {
+		$summary = get_option( self::SUMMARY_OPTION );
+		if ( ! is_array( $summary ) || empty( $summary['text'] ) ) {
+			return null;
+		}
+		$summary['is_current'] = isset( $summary['results'] ) && self::results_fingerprint() === $summary['results'];
+		return $summary;
+	}
+
+	/**
+	 * Identifies the current open findings and scores.
+	 *
+	 * @return string
+	 */
+	private static function results_fingerprint() {
+		$scores = Erdo_CRAGuard_Scorer::calculate();
+		$rows   = ( new Erdo_CRAGuard_Findings_Store() )->query( array( 'framework' => array_keys( $scores['frameworks'] ) ) );
+		return md5( wp_json_encode( array( wp_list_pluck( $scores['frameworks'], 'score' ), wp_list_pluck( $rows, 'severity', 'id' ) ) ) );
 	}
 
 	/**

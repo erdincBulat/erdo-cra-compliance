@@ -16,7 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (check_id, subject). Statuses:
  *   open      — seen in the latest conclusive run of its check
  *   resolved  — its check ran conclusively and no longer reports it
- *   dismissed — the user dismissed it; stays dismissed while it recurs
+ *   dismissed — the user dismissed it; stays dismissed while it recurs,
+ *               unless it becomes more severe than it was when dismissed
  *
  * The last outcome of every check (pass / fail / not_checked /
  * not_applicable) is kept in the erdo_craguard_check_status option, so
@@ -35,8 +36,9 @@ class Erdo_CRAGuard_Findings_Store {
 	 *
 	 * - New (check, subject) pairs are inserted as open.
 	 * - Recurring ones get last_seen/severity/text refreshed; resolved ones reopen;
-	 *   dismissed ones stay dismissed.
-	 * - Open ones the check no longer reports become resolved.
+	 *   dismissed ones stay dismissed unless they became more severe.
+	 * - Open ones the check no longer reports become resolved, except subjects
+	 *   it could not verify this time (Erdo_CRAGuard_Check_Result::keep()).
 	 *
 	 * Inconclusive results (not checked / not applicable) must not be passed
 	 * here: they leave earlier findings untouched.
@@ -44,7 +46,7 @@ class Erdo_CRAGuard_Findings_Store {
 	 * @param Erdo_CRAGuard_Check        $check  The check that ran.
 	 * @param Erdo_CRAGuard_Check_Result $result Its conclusive result.
 	 * @param string                     $now    MySQL datetime (UTC).
-	 * @return int[] Ids of findings that are newly open (inserted or reopened).
+	 * @return int[] Ids of findings that are newly open (inserted or reopened) or became more severe.
 	 */
 	public function sync( Erdo_CRAGuard_Check $check, Erdo_CRAGuard_Check_Result $result, $now ) {
 		global $wpdb;
@@ -58,7 +60,7 @@ class Erdo_CRAGuard_Findings_Store {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$rows = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT id, subject, status FROM %i WHERE check_id = %s', $table, $check_id ), // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
+			$wpdb->prepare( 'SELECT id, subject, status, severity FROM %i WHERE check_id = %s', $table, $check_id ), // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnsupportedPlaceholder
 			ARRAY_A
 		);
 
@@ -113,6 +115,13 @@ class Erdo_CRAGuard_Findings_Store {
 				$data['status']      = self::STATUS_OPEN;
 				$data['resolved_at'] = null;
 				$newly_open[]        = (int) $row['id'];
+			} elseif ( Erdo_CRAGuard_Finding::severity_rank( $data['severity'] ) < Erdo_CRAGuard_Finding::severity_rank( $row['severity'] ) ) {
+				// The user judged (or was told about) something less serious.
+				$data['status']           = self::STATUS_OPEN;
+				$data['dismissed_reason'] = null;
+				$newly_open[]             = (int) $row['id'];
+			} elseif ( self::STATUS_DISMISSED === $row['status'] ) {
+				unset( $data['severity'] ); // Remember the severity it was dismissed at.
 			}
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -121,7 +130,7 @@ class Erdo_CRAGuard_Findings_Store {
 
 		// Anything open that this run did not report is resolved.
 		foreach ( $existing as $subject => $row ) {
-			if ( isset( $seen[ $subject ] ) || self::STATUS_OPEN !== $row['status'] ) {
+			if ( isset( $seen[ $subject ] ) || self::STATUS_OPEN !== $row['status'] || $result->is_unverified( (string) $subject ) ) {
 				continue;
 			}
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -136,6 +145,28 @@ class Erdo_CRAGuard_Findings_Store {
 		}
 
 		return $newly_open;
+	}
+
+	/**
+	 * Resolve the open findings of a check that no longer applies to the site.
+	 *
+	 * @param string $check_id Check id.
+	 * @param string $now      MySQL datetime (UTC).
+	 */
+	public function resolve_check( $check_id, $now ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->update(
+			Erdo_CRAGuard_Schema::findings_table(),
+			array(
+				'status'      => self::STATUS_RESOLVED,
+				'resolved_at' => $now,
+			),
+			array(
+				'check_id' => $check_id,
+				'status'   => self::STATUS_OPEN,
+			)
+		);
 	}
 
 	/**

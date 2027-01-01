@@ -38,7 +38,7 @@ class Erdo_CRAGuard_Ai_Provider_Anthropic extends Erdo_CRAGuard_Ai_Provider {
 	 *
 	 * @var string[]
 	 */
-	const FALLBACK_MODELS = array( 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-sonnet-5-5' );
+	const FALLBACK_MODELS = array( 'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-sonnet-5-6', 'claude-sonnet-5-5' );
 
 	/**
 	 * {@inheritDoc}
@@ -106,7 +106,7 @@ class Erdo_CRAGuard_Ai_Provider_Anthropic extends Erdo_CRAGuard_Ai_Provider {
 		$fallback = in_array( $model, self::FALLBACK_MODELS, true );
 		$request  = array(
 			'model'      => $model,
-			'max_tokens' => (int) $max_tokens,
+			'max_tokens' => (int) $max_tokens + self::THINKING_ROOM,
 			'system'     => $system,
 			'messages'   => array(
 				array(
@@ -145,7 +145,7 @@ class Erdo_CRAGuard_Ai_Provider_Anthropic extends Erdo_CRAGuard_Ai_Provider {
 		}
 
 		if ( '' === trim( $text ) ) {
-			return new WP_Error( 'erdo_craguard_ai_empty', __( 'The model returned no text.', 'erdo-cra-compliance' ) );
+			return self::empty_answer( isset( $body['stop_reason'] ) && 'max_tokens' === $body['stop_reason'] );
 		}
 
 		return array(

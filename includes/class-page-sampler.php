@@ -148,16 +148,16 @@ class Erdo_CRAGuard_Page_Sampler {
 	 * @return array
 	 */
 	private static function candidates() {
-		$urls                    = array();
-		$urls[ home_url( '/' ) ] = 'home';
+		// The first kind of a URL stays (+=): a front page with a form is still the home page.
+		$urls = array( home_url( '/' ) => 'home' );
 
 		$privacy = self::privacy_url();
 		if ( '' !== $privacy ) {
-			$urls[ $privacy ] = 'privacy';
+			$urls += array( $privacy => 'privacy' );
 		}
 
 		foreach ( self::form_pages( 2 ) as $id ) {
-			$urls[ (string) get_permalink( $id ) ] = 'form';
+			$urls += array( (string) get_permalink( $id ) => 'form' );
 		}
 
 		if ( function_exists( 'wc_get_page_id' ) ) {
@@ -167,13 +167,13 @@ class Erdo_CRAGuard_Page_Sampler {
 			) as $page => $kind ) {
 				$id = (int) wc_get_page_id( $page );
 				if ( $id > 0 && 'publish' === get_post_status( $id ) ) {
-					$urls[ (string) get_permalink( $id ) ] = $kind;
+					$urls += array( (string) get_permalink( $id ) => $kind );
 				}
 			}
 
 			$product = Erdo_CRAGuard_Environment::sample_product_id();
 			if ( $product ) {
-				$urls[ (string) get_permalink( $product ) ] = 'product';
+				$urls += array( (string) get_permalink( $product ) => 'product' );
 			}
 		}
 
@@ -187,7 +187,7 @@ class Erdo_CRAGuard_Page_Sampler {
 			)
 		);
 		if ( ! empty( $latest ) ) {
-			$urls[ (string) get_permalink( $latest[0] ) ] = 'post';
+			$urls += array( (string) get_permalink( $latest[0] ) => 'post' );
 		}
 
 		/**

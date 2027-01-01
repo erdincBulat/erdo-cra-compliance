@@ -17,6 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $check         = Erdo_CRAGuard_Check_Registry::get( $finding['check_id'] );
 $advisory_url  = isset( $finding['evidence']['advisory']['url'] ) ? (string) $finding['evidence']['advisory']['url'] : '';
 $checked_pages = isset( $finding['evidence']['pages'] ) && is_array( $finding['evidence']['pages'] ) ? $finding['evidence']['pages'] : array();
+$accounts      = current_user_can( 'erdo_craguard_view_technical' ) && isset( $finding['evidence']['accounts'] ) ? array_filter( (array) $finding['evidence']['accounts'], 'is_string' ) : array();
 $is_open       = 'open' === $finding['status'];
 $is_dismissed  = 'dismissed' === $finding['status'];
 ?>
@@ -26,6 +27,14 @@ $is_dismissed  = 'dismissed' === $finding['status'];
 
 	<h3><?php esc_html_e( 'What was found', 'erdo-cra-compliance' ); ?></h3>
 	<p><?php echo esc_html( '' !== (string) $finding['details'] ? $finding['details'] : $finding['title'] ); ?></p>
+	<?php if ( $accounts ) : ?>
+		<p>
+			<?php
+			/* translators: %s: login names */
+			echo esc_html( sprintf( __( 'Accounts: %s', 'erdo-cra-compliance' ), implode( ', ', $accounts ) ) );
+			?>
+		</p>
+	<?php endif; ?>
 	<?php if ( $checked_pages ) : ?>
 		<details>
 			<summary><?php esc_html_e( 'Checked pages', 'erdo-cra-compliance' ); ?></summary>

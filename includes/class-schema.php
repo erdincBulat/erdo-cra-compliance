@@ -25,8 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *         screens replace its last readers, then a later version drops it.
  *   2.1 — no table change; re-encrypts API keys v1 stored as base64
  *         (Erdo_CRAGuard_Secrets::migrate_legacy(), idempotent).
- *   2.2 — drops the v1 table and the options only v1 scanners used. They
- *         held scan snapshots; nothing the user entered is removed.
+ *   2.2 — drops the v1 table, the options only v1 scanners used and v1's PDF
+ *         reports in the public uploads folder. They held scan snapshots;
+ *         nothing the user entered is removed.
  */
 class Erdo_CRAGuard_Schema {
 
@@ -101,6 +102,12 @@ class Erdo_CRAGuard_Schema {
 		}
 		delete_transient( 'erdo_craguard_scan_running' );
 		delete_transient( 'erdo_craguard_frontend_scripts' );
+
+		// v1 wrote each report to a public folder under a guessable name; v2 writes none.
+		$uploads = wp_upload_dir( null, false );
+		foreach ( (array) glob( trailingslashit( $uploads['basedir'] ) . 'erdo-craguard/cra-compliance-report-*.pdf' ) as $file ) {
+			wp_delete_file( $file );
+		}
 	}
 
 	/**

@@ -81,6 +81,7 @@ class Erdo_CRAGuard_Check_Plugin_Maintenance extends Erdo_CRAGuard_Check {
 		$findings   = array();
 		$unlisted   = array();
 		$errors     = array();
+		$keep       = array();
 		$current_wp = self::release_index( get_bloginfo( 'version' ) );
 
 		foreach ( $plugins as $plugin ) {
@@ -92,6 +93,7 @@ class Erdo_CRAGuard_Check_Plugin_Maintenance extends Erdo_CRAGuard_Check {
 			}
 			if ( 'error' === $info['status'] ) {
 				$errors[] = $plugin['name'];
+				$keep[]   = $plugin['slug'];
 				continue;
 			}
 
@@ -149,7 +151,7 @@ class Erdo_CRAGuard_Check_Plugin_Maintenance extends Erdo_CRAGuard_Check {
 				_n( '%d plugin checked.', '%d plugins checked.', count( $plugins ), 'erdo-cra-compliance' ),
 				count( $plugins )
 			)
-		);
+		)->keep( $keep );
 	}
 
 	/**

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * checks read:
  *
  *   lang, title, viewport
- *   scripts   [ src, type, blocked, text ]   (text: first 2 KB of inline code)
+ *   scripts   [ src, type, blocked, text, auto_block ]   (text: first 2 KB of inline code)
  *   iframes   [ src, blocked ]
  *   styles    [ href ]                       (stylesheets and preconnects)
  *   images    [ src, has_alt, alt, decorative ]
@@ -28,12 +28,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   fields    [ tag, type, labelled ]
  *   headings  [ level, text ]
  *   media     [ tag, autoplay, muted ]
- *   forms     [ fields: string[], has_privacy_link, has_checkbox, text ]
+ *   forms     [ fields: string[], has_privacy_link, has_checkbox, is_search, text ]
  *   text      visible text (first 200 KB), for phrase searches
  *
  * "blocked" marks scripts/iframes that a consent tool has neutralised
  * (type="text/plain", src moved to data-src, …): such a tag does not load
- * anything until the visitor agrees.
+ * anything until the visitor agrees. Iframes and images inside <noscript>
+ * are marked too, because browsers with JavaScript ignore them.
  */
 class Erdo_CRAGuard_Html_Scan {
 
@@ -72,6 +73,7 @@ class Erdo_CRAGuard_Html_Scan {
 		$open       = array(); // Stack of [ kind, index ] for elements collecting text.
 		$label_for  = array();
 		$in_label   = 0;
+		$noscript   = false;
 		$form_index = null;
 		$text       = '';
 		$privacy    = untrailingslashit( (string) $privacy_url );
@@ -104,6 +106,9 @@ class Erdo_CRAGuard_Html_Scan {
 				if ( 'FORM' === $tag ) {
 					$form_index = null;
 				}
+				if ( 'NOSCRIPT' === $tag ) {
+					$noscript = false;
+				}
 				self::close( $open, $tag );
 				continue;
 			}
@@ -112,6 +117,10 @@ class Erdo_CRAGuard_Html_Scan {
 				case 'HTML':
 					$lang        = $p->get_attribute( 'lang' );
 					$out['lang'] = is_string( $lang ) ? trim( $lang ) : null;
+					break;
+
+				case 'NOSCRIPT':
+					$noscript = true;
 					break;
 
 				case 'TITLE':
@@ -128,10 +137,11 @@ class Erdo_CRAGuard_Html_Scan {
 					$src              = self::attr( $p, 'src' );
 					$stype            = strtolower( self::attr( $p, 'type' ) );
 					$out['scripts'][] = array(
-						'src'     => $src,
-						'type'    => $stype,
-						'blocked' => self::is_blocked_script( $p, $src, $stype ),
-						'text'    => '' === $src ? substr( $p->get_modifiable_text(), 0, 2048 ) : '',
+						'src'        => $src,
+						'type'       => $stype,
+						'blocked'    => self::is_blocked_script( $p, $src, $stype ),
+						'text'       => '' === $src ? self::cut( $p->get_modifiable_text(), 2048 ) : '',
+						'auto_block' => 'auto' === strtolower( self::attr( $p, 'data-blockingmode' ) ),
 					);
 					break;
 
@@ -139,7 +149,7 @@ class Erdo_CRAGuard_Html_Scan {
 					$src              = self::attr( $p, 'src' );
 					$out['iframes'][] = array(
 						'src'     => '' !== $src ? $src : self::attr( $p, 'data-src' ),
-						'blocked' => '' === $src || 'about:blank' === $src,
+						'blocked' => $noscript || '' === $src || 'about:blank' === $src,
 					);
 					break;
 
@@ -158,6 +168,7 @@ class Erdo_CRAGuard_Html_Scan {
 						'has_alt'    => null !== $alt,
 						'alt'        => is_string( $alt ) ? $alt : '',
 						'decorative' => $hidden || '' === $alt,
+						'noscript'   => $noscript,
 					);
 					// An image's alt text names the link or button it sits in.
 					if ( is_string( $alt ) && '' !== trim( $alt ) ) {
@@ -213,6 +224,7 @@ class Erdo_CRAGuard_Html_Scan {
 						'fields'           => array(),
 						'has_privacy_link' => false,
 						'has_checkbox'     => false,
+						'is_search'        => 'search' === strtolower( self::attr( $p, 'role' ) ),
 						'text'             => '',
 					);
 					$form_index     = count( $out['forms'] ) - 1;
@@ -224,6 +236,9 @@ class Erdo_CRAGuard_Html_Scan {
 				case 'TEXTAREA':
 					$ftype = 'INPUT' === $tag ? strtolower( self::attr( $p, 'type' ) ) : strtolower( $tag );
 					$ftype = '' === $ftype ? 'text' : $ftype;
+					if ( 'text' === $ftype && 's' === self::attr( $p, 'name' ) ) {
+						$ftype = 'search'; // WordPress's search parameter; older themes use a plain text field.
+					}
 					if ( in_array( $ftype, array( 'hidden', 'submit', 'button', 'reset', 'image' ), true ) ) {
 						if ( 'submit' === $ftype || 'button' === $ftype ) {
 							$out['buttons'][] = array(
@@ -275,6 +290,26 @@ class Erdo_CRAGuard_Html_Scan {
 		$out['text'] = trim( preg_replace( '/\s+/', ' ', $text ) );
 
 		return $out;
+	}
+
+	/**
+	 * First bytes of a text without cutting a UTF-8 character in half: wpdb
+	 * refuses to store such a string, and /u patterns never match it.
+	 *
+	 * @param string $text  Text.
+	 * @param int    $bytes Maximum length in bytes.
+	 * @return string
+	 */
+	public static function cut( $text, $bytes ) {
+		$text = (string) $text;
+		if ( strlen( $text ) <= $bytes ) {
+			return $text;
+		}
+		// Step back over continuation bytes (10xxxxxx) to the start of a character.
+		while ( $bytes > 0 && 0x80 === ( ord( $text[ $bytes ] ) & 0xC0 ) ) {
+			--$bytes;
+		}
+		return substr( $text, 0, $bytes );
 	}
 
 	/**

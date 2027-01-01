@@ -54,7 +54,7 @@ $drafts  = array_filter(
 		return $draft[1];
 	}
 );
-$summary = get_option( Erdo_CRAGuard_Ai_Service::SUMMARY_OPTION );
+$summary = Erdo_CRAGuard_Ai_Service::get_summary();
 ?>
 <div class="wrap erdo-craguard">
 	<?php Erdo_CRAGuard_Admin_View::header( __( 'Documents', 'erdo-cra-compliance' ), __( 'A report to share, and templates to start from.', 'erdo-cra-compliance' ) ); ?>
@@ -75,11 +75,15 @@ $summary = get_option( Erdo_CRAGuard_Ai_Service::SUMMARY_OPTION );
 					<p><a href="<?php echo esc_url( Erdo_CRAGuard_Admin_View::url() ); ?>"><?php esc_html_e( 'Run a scan first', 'erdo-cra-compliance' ); ?></a></p>
 				<?php endif; ?>
 			</div>
-			<?php if ( is_array( $summary ) && ! empty( $summary['generated_at'] ) ) : ?>
+			<?php if ( $summary && ! empty( $summary['generated_at'] ) ) : ?>
 				<p class="description">
 					<?php
-					/* translators: %s: date and time */
-					echo esc_html( sprintf( __( 'The report includes the AI summary written on %s.', 'erdo-cra-compliance' ), Erdo_CRAGuard_Admin_View::datetime( (int) $summary['generated_at'] ) ) );
+					$text = $summary['is_current']
+						/* translators: %s: date and time */
+						? __( 'The report includes the AI summary written on %s.', 'erdo-cra-compliance' )
+						/* translators: %s: date and time */
+						: __( 'The AI summary written on %s is left out of the report because the results have changed since.', 'erdo-cra-compliance' );
+					echo esc_html( sprintf( $text, Erdo_CRAGuard_Admin_View::datetime( (int) $summary['generated_at'] ) ) );
 					?>
 				</p>
 			<?php endif; ?>

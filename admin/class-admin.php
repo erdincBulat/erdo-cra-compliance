@@ -41,6 +41,9 @@ class Erdo_CRAGuard_Admin {
 					/* translators: 1: checks done, 2: all checks */
 					'scanning'    => __( 'Scanning… %1$d of %2$d checks done', 'erdo-cra-compliance' ),
 					'scanDone'    => __( 'Scan finished. Loading the results…', 'erdo-cra-compliance' ),
+					'scanResults' => __( 'The scan has finished. This page shows the new results.', 'erdo-cra-compliance' ),
+					'dismissed'   => __( 'Dismissed.', 'erdo-cra-compliance' ),
+					'reopened'    => __( 'Reopened.', 'erdo-cra-compliance' ),
 					'scanStopped' => __( 'The scan stopped. Please start it again.', 'erdo-cra-compliance' ),
 					'error'       => __( 'Something went wrong. Please try again.', 'erdo-cra-compliance' ),
 					'selectFirst' => __( 'Select at least one finding first.', 'erdo-cra-compliance' ),

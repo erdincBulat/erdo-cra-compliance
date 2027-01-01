@@ -159,7 +159,7 @@ class Erdo_CRAGuard_Check_Exposed_Files extends Erdo_CRAGuard_Check {
 			$findings,
 			/* translators: %d: number of paths */
 			sprintf( _n( '%d sensitive path probed.', '%d sensitive paths probed.', $probed - count( $failed ), 'erdo-cra-compliance' ), $probed - count( $failed ) )
-		);
+		)->keep( $failed );
 	}
 
 	/**

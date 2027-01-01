@@ -98,7 +98,7 @@ class Erdo_CRAGuard_Check_Form_Consent extends Erdo_CRAGuard_Check {
 		$checked  = 0;
 		foreach ( $pages as $page ) {
 			foreach ( $page['scan']['forms'] as $form ) {
-				if ( ! self::collects_personal_data( $form['fields'] ) ) {
+				if ( $form['is_search'] || ! self::collects_personal_data( $form['fields'] ) ) {
 					continue;
 				}
 				++$checked;
@@ -133,15 +133,14 @@ class Erdo_CRAGuard_Check_Form_Consent extends Erdo_CRAGuard_Check {
 	}
 
 	/**
-	 * Whether the form's fields collect personal data.
+	 * Whether the form's fields collect personal data. A number or date alone
+	 * does not count: shops have a quantity field on every product.
 	 *
 	 * @param string[] $fields Field types.
 	 * @return bool
 	 */
 	private static function collects_personal_data( array $fields ) {
-		$personal = array_intersect( $fields, array( 'email', 'text', 'tel', 'textarea', 'number', 'date', 'file' ) );
-		$search   = array_diff( $fields, array( 'search' ) );
-		return ! empty( $personal ) && ! empty( $search );
+		return array() !== array_intersect( $fields, array( 'email', 'text', 'tel', 'textarea', 'file' ) );
 	}
 
 	/**

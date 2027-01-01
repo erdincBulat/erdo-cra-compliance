@@ -111,6 +111,15 @@ class Erdo_CRAGuard_Check_User_Enumeration extends Erdo_CRAGuard_Check {
 		return Erdo_CRAGuard_Check_Result::with_findings(
 			$findings,
 			empty( $findings ) ? __( 'Author scans and the REST users list do not reveal user names.', 'erdo-cra-compliance' ) : ''
+		)->keep(
+			array_keys(
+				array_filter(
+					array(
+						'author_scan' => is_wp_error( $author ),
+						'rest_users'  => is_wp_error( $rest ),
+					)
+				)
+			)
 		);
 	}
 }

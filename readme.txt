@@ -100,7 +100,7 @@ No. It loads nothing on your public pages. Scans run in the background in short 
 
 = A finding is wrong or does not concern me. What now? =
 
-Open it and dismiss it with a reason. It stays dismissed in later scans, and the reason stays on record.
+Open it and dismiss it with a reason. It stays dismissed in later scans, and the reason stays on record. If it becomes more serious later, it is opened again.
 
 = Does it work on multisite? =
 
@@ -131,6 +131,7 @@ It works per site. There is no network-wide view.
 * Fixed: abilities for AI agents were never registered.
 * Fixed: wrong CRA dates and articles in the dashboard and templates.
 * Fixed: the API key is now stored encrypted.
+* Fixed: PDF reports that version 1 left in the public uploads folder are deleted.
 * Removed: a database write on public page views.
 
 = 1.0.1 =

@@ -94,7 +94,8 @@ class Erdo_CRAGuard_Admin_View {
 	 */
 	public static function header( $title, $intro = '', $action = '' ) {
 		?>
-		<header class="erdo-craguard-head">
+		<?php // Not a <header>: inside wp-admin's main region that would be a misplaced banner landmark. ?>
+		<div class="erdo-craguard-head">
 			<div>
 				<p class="erdo-craguard-head__eyebrow"><?php esc_html_e( 'EU Compliance', 'erdo-cra-compliance' ); ?></p>
 				<h1 class="erdo-craguard-head__title"><?php echo esc_html( $title ); ?></h1>
@@ -108,7 +109,7 @@ class Erdo_CRAGuard_Admin_View {
 					<p class="erdo-craguard-head__meta"><?php echo esc_html( self::last_scan() ); ?></p>
 				</div>
 			<?php endif; ?>
-		</header>
+		</div>
 		<hr class="wp-header-end">
 		<?php if ( 'scan' === $action ) : ?>
 			<div class="erdo-craguard-scanbar" data-erdo-craguard-scanbar hidden>

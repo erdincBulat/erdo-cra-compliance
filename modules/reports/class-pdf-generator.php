@@ -187,8 +187,9 @@ class Erdo_CRAGuard_Pdf_Generator {
 		$this->heading( __( 'Summary', 'erdo-cra-compliance' ) );
 		$this->text( __( 'Open findings', 'erdo-cra-compliance' ) . ' - ' . implode( '   ', $parts ) );
 
-		$ai = get_option( Erdo_CRAGuard_Ai_Service::SUMMARY_OPTION );
-		if ( is_array( $ai ) && ! empty( $ai['text'] ) ) {
+		// Only while it still describes these results.
+		$ai = Erdo_CRAGuard_Ai_Service::get_summary();
+		if ( $ai && $ai['is_current'] ) {
 			$this->text( $ai['text'] );
 			$this->text( isset( $ai['notice'] ) ? $ai['notice'] : '', 8, array( 90, 96, 104 ) );
 		}

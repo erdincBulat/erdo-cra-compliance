@@ -55,6 +55,8 @@ release (see `plan-v2.md`). The version number is raised at release time.
 - Translatable strings (text domain `erdo-cra-compliance`)
 
 ### Fixed
+- PDF reports v1 left in the public uploads folder are deleted on update; v2
+  writes no report to disk
 - Patchstack integration used a non-existent endpoint and header and treated
   failures as "no vulnerabilities"
 - Closed WordPress.org plugins were never detected (the API answers 404 with

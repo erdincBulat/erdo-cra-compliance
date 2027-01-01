@@ -52,13 +52,30 @@ class Erdo_CRAGuard_Service_Catalog {
 	);
 
 	/**
+	 * Consent tools that block scripts and iframes in the visitor's browser.
+	 * The HTML the server sends looks the same as without them, so the scan
+	 * can't tell whether they work: script URL fragment => label. Cookiebot is
+	 * recognised by its data-blockingmode="auto" attribute.
+	 *
+	 * @var array<string, string>
+	 */
+	const RUNTIME_BLOCKERS = array(
+		'cookie-law-info/lite/frontend' => 'CookieYes',
+		'cdn-cookieyes.com'             => 'CookieYes',
+		'otautoblock.js'                => 'OneTrust',
+		'usercentrics.eu/modules/autob' => 'Usercentrics',
+		'iubenda.com/autoblocking'      => 'iubenda',
+		'termly.io/resource-blocker'    => 'Termly',
+	);
+
+	/**
 	 * Services: key => [ label, fragments[], privacy-policy keywords[], category ].
 	 *
 	 * @return array
 	 */
 	public static function services() {
 		$services = array(
-			'google-analytics'     => array( 'Google Analytics', array( 'google-analytics.com', 'googletagmanager.com/gtag', 'gtag(' ), array( 'google analytics', 'google' ), 'analytics' ),
+			'google-analytics'     => array( 'Google Analytics', array( 'google-analytics.com', 'googletagmanager.com/gtag' ), array( 'google analytics', 'google' ), 'analytics' ),
 			'google-tag-manager'   => array( 'Google Tag Manager', array( 'googletagmanager.com/gtm.js', 'googletagmanager.com/ns.html' ), array( 'tag manager', 'google' ), 'analytics' ),
 			'google-ads'           => array( 'Google Ads / DoubleClick', array( 'googleadservices.com', 'doubleclick.net', 'googlesyndication.com' ), array( 'google ads', 'adsense', 'doubleclick', 'google' ), 'marketing' ),
 			'google-fonts'         => array( 'Google Fonts', array( 'fonts.googleapis.com', 'fonts.gstatic.com' ), array( 'google fonts' ), 'fonts' ),
@@ -66,7 +83,7 @@ class Erdo_CRAGuard_Service_Catalog {
 			'google-recaptcha'     => array( 'Google reCAPTCHA', array( 'google.com/recaptcha', '/recaptcha/api', 'recaptcha.net' ), array( 'recaptcha' ), 'captcha' ),
 			'youtube'              => array( 'YouTube', array( 'youtube.com/embed', 'youtube.com/iframe_api', 'youtube-nocookie.com', 'ytimg.com' ), array( 'youtube' ), 'embed' ),
 			'vimeo'                => array( 'Vimeo', array( 'player.vimeo.com', 'vimeocdn.com' ), array( 'vimeo' ), 'embed' ),
-			'meta-pixel'           => array( 'Meta (Facebook) Pixel', array( 'connect.facebook.net', 'facebook.com/tr', 'fbq(' ), array( 'facebook', 'meta' ), 'marketing' ),
+			'meta-pixel'           => array( 'Meta (Facebook) Pixel', array( 'connect.facebook.net', 'facebook.com/tr' ), array( 'facebook', 'meta' ), 'marketing' ),
 			'facebook-embed'       => array( 'Facebook embeds', array( 'facebook.com/plugins' ), array( 'facebook', 'meta' ), 'social' ),
 			'instagram'            => array( 'Instagram', array( 'instagram.com/embed', 'cdninstagram.com' ), array( 'instagram' ), 'social' ),
 			'x-twitter'            => array( 'X (Twitter)', array( 'platform.twitter.com', 'static.ads-twitter.com', 'analytics.twitter.com' ), array( 'twitter', ' x ' ), 'social' ),
@@ -143,7 +160,8 @@ class Erdo_CRAGuard_Service_Catalog {
 	 * Services loaded by the sampled pages.
 	 *
 	 * @param array[] $pages Pages from Erdo_CRAGuard_Page_Sampler::get_scanned().
-	 * @return array key => { key, label, category, unblocked: bool, pages: string[], sample: string }
+	 * @return array key => { key, label, category, unblocked: bool, static: bool, pages: string[], sample: string }
+	 *               static: loaded by a stylesheet or image, which scripts can't hold back.
 	 */
 	public static function detect_on_pages( array $pages ) {
 		$services = self::services();
@@ -165,10 +183,10 @@ class Erdo_CRAGuard_Service_Catalog {
 				$items[] = array( $f['src'], $f['blocked'] );
 			}
 			foreach ( $scan['styles'] as $l ) {
-				$items[] = array( $l['href'], false );
+				$items[] = array( $l['href'], false, true );
 			}
 			foreach ( $scan['images'] as $i ) {
-				$items[] = array( $i['src'], false );
+				$items[] = array( $i['src'], ! empty( $i['noscript'] ), true );
 			}
 
 			foreach ( $items as $item ) {
@@ -182,12 +200,14 @@ class Erdo_CRAGuard_Service_Catalog {
 						'label'     => (string) $services[ $key ][0],
 						'category'  => isset( $services[ $key ][3] ) ? (string) $services[ $key ][3] : '',
 						'unblocked' => false,
+						'static'    => false,
 						'pages'     => array(),
 						'sample'    => 0 === strpos( $item[0], 'http' ) || 0 === strpos( $item[0], '//' ) ? esc_url_raw( $item[0] ) : '',
 					);
 				}
 				if ( ! $item[1] ) {
 					$found[ $key ]['unblocked'] = true;
+					$found[ $key ]['static']    = $found[ $key ]['static'] || ! empty( $item[2] );
 				}
 				if ( ! in_array( $page['url'], $found[ $key ]['pages'], true ) ) {
 					$found[ $key ]['pages'][] = $page['url'];
@@ -209,13 +229,36 @@ class Erdo_CRAGuard_Service_Catalog {
 	}
 
 	/**
+	 * Consent tools on the sampled pages that block in the browser.
+	 *
+	 * @param array[] $pages Scanned pages.
+	 * @return string[] Labels.
+	 */
+	public static function runtime_blockers( array $pages ) {
+		$tools = array();
+		foreach ( $pages as $page ) {
+			foreach ( $page['scan']['scripts'] as $script ) {
+				if ( ! empty( $script['auto_block'] ) ) {
+					$tools[] = 'Cookiebot';
+				}
+				foreach ( self::RUNTIME_BLOCKERS as $fragment => $label ) {
+					if ( false !== stripos( $script['src'], $fragment ) ) {
+						$tools[] = $label;
+					}
+				}
+			}
+		}
+		return array_values( array_unique( $tools ) );
+	}
+
+	/**
 	 * Consent tools active on the site (plugin or script).
 	 *
 	 * @param array[] $pages Scanned pages (may be empty).
 	 * @return string[] Labels.
 	 */
 	public static function consent_tools( array $pages ) {
-		$tools  = array();
+		$tools  = self::runtime_blockers( $pages );
 		$plugin = Erdo_CRAGuard_Environment::find_active_plugin( Erdo_CRAGuard_Check_Third_Party_Consent::CONSENT_PLUGINS );
 		if ( $plugin ) {
 			$tools[] = $plugin['label'];

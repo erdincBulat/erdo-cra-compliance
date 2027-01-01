@@ -227,7 +227,8 @@ class Erdo_CRAGuard_Admin_Ai_Settings {
 			echo '<p><strong>' . esc_html( sprintf( __( 'Recipient: %s', 'erdo-cra-compliance' ), $provider->describe_destination() ) ) . '</strong></p>';
 		}
 
-		printf( '<input type="hidden" name="%s" value="1">', esc_attr( $this->name( 'consent_form' ) ) );
+		// The recipient named above: consent counts only for that one.
+		printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $this->name( 'consent_form' ) ), esc_attr( Erdo_CRAGuard_Ai_Settings::destination_key( $settings ) ) );
 		printf(
 			'<label><input type="checkbox" id="erdo_craguard_ai_consent" name="%s" value="1"%s> %s</label>',
 			esc_attr( $this->name( 'consent' ) ),

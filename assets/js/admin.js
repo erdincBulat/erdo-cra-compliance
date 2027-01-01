@@ -33,20 +33,61 @@
 		return error && error.message ? error.message : text.error;
 	}
 
-	/** Show an error as a normal WordPress notice under the page title. */
-	function notice( content ) {
-		var box = $( '#erdo-craguard-notice' );
-		if ( ! box ) {
-			box = document.createElement( 'div' );
-			box.id = 'erdo-craguard-notice';
-			box.className = 'notice notice-error';
-			box.setAttribute( 'role', 'alert' );
-			$( '.wp-header-end' ).after( box );
+	/**
+	 * Show an error (or a success) as a normal WordPress notice under the page
+	 * title, or inside the open dialog: what is behind a modal dialog can't be
+	 * seen and is not read out.
+	 */
+	function notice( content, success ) {
+		var old = $( '#erdo-craguard-notice' );
+		if ( old ) {
+			old.remove();
 		}
+		var box = document.createElement( 'div' );
+		box.id = 'erdo-craguard-notice';
+		box.className = 'notice inline ' + ( success ? 'notice-success' : 'notice-error' );
+		if ( ! success ) {
+			box.setAttribute( 'role', 'alert' ); // Successes are announced with say().
+		}
+
+		var open = document.querySelectorAll( 'dialog.erdo-craguard-drawer[open]' );
+		var anchor = open.length ? $( '[data-erdo-craguard-close]', open[ open.length - 1 ] ) : $( '.wp-header-end' );
+		anchor.after( box );
+
 		var p = document.createElement( 'p' );
 		p.textContent = content;
-		box.replaceChildren( p );
+		box.append( p );
+		if ( open.length ) {
+			box.scrollIntoView( { block: 'nearest' } );
+		}
 	}
+
+	/** Reload, and say what happened once the new page is there. */
+	var DONE = 'erdo_craguard_done';
+
+	function reload( content ) {
+		try {
+			window.sessionStorage.setItem( DONE, content );
+		} catch ( e ) {} // Storage is blocked: reload without the message.
+		window.location.reload();
+	}
+
+	function sayAfterReload() {
+		var content = null;
+		try {
+			content = window.sessionStorage.getItem( DONE );
+			window.sessionStorage.removeItem( DONE );
+		} catch ( e ) {}
+		if ( content ) {
+			notice( content, true );
+			// Screen readers first announce the page itself.
+			setTimeout( function () {
+				say( content );
+			}, 1000 );
+		}
+	}
+
+	sayAfterReload();
 
 	/* ── Scan ─────────────────────────────────────────────────────────── */
 
@@ -83,8 +124,7 @@
 				} else if ( 'completed' === scan.status ) {
 					$( 'progress', bar ).value = 100;
 					$( '[data-erdo-craguard-scantext]', bar ).textContent = text.scanDone;
-					say( text.scanDone );
-					window.location.reload();
+					reload( text.scanResults );
 				} else {
 					stopScan( text.scanStopped );
 				}
@@ -168,7 +208,7 @@
 			},
 		} ).then(
 			function () {
-				window.location.reload();
+				reload( 'dismissed' === form.dataset.erdoCraguardStatus ? text.dismissed : text.reopened );
 			},
 			function ( error ) {
 				submit.disabled = false;

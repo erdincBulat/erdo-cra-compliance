@@ -194,14 +194,15 @@ class Erdo_CRAGuard_Check_Two_Factor extends Erdo_CRAGuard_Check {
 					),
 					'enrolment',
 					sprintf(
-						/* translators: 1: plugin names, 2: user names */
-						__( '%1$s is active, but these administrators have not enrolled: %2$s', 'erdo-cra-compliance' ),
-						implode( ', ', wp_list_pluck( $plugins, 0 ) ),
-						implode( ', ', $missing )
+						/* translators: %s: plugin names */
+						__( '%s is active, but not every administrator has set it up on their profile page.', 'erdo-cra-compliance' ),
+						implode( ', ', wp_list_pluck( $plugins, 0 ) )
 					),
+					// Names only in the evidence: editors, reports and AI prompts don't get it.
 					array(
-						'missing' => count( $missing ),
-						'admins'  => count( $admins ),
+						'missing'  => count( $missing ),
+						'admins'   => count( $admins ),
+						'accounts' => $missing,
 					)
 				),
 			)

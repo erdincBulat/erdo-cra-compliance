@@ -116,7 +116,7 @@ class Erdo_CRAGuard_Check_Product_Safety_Info extends Erdo_CRAGuard_Check {
 		}
 
 		// The contact details belong next to the name; an address in the footer is the shop's own.
-		$nearby = substr( $text, $match[0][1], 600 );
+		$nearby = Erdo_CRAGuard_Html_Scan::cut( substr( $text, $match[0][1] ), 600 );
 		if ( ! preg_match( self::EMAIL, $nearby ) && ! preg_match( '/https?:\/\/|www\./i', $nearby ) ) {
 			return Erdo_CRAGuard_Check_Result::with_findings(
 				array(

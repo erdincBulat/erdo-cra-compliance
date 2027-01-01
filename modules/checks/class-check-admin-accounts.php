@@ -88,11 +88,14 @@ class Erdo_CRAGuard_Check_Admin_Accounts extends Erdo_CRAGuard_Check {
 			if ( in_array( strtolower( $admin->user_login ), self::GUESSABLE, true ) ) {
 				$findings[] = $this->finding(
 					Erdo_CRAGuard_Finding::SEVERITY_LOW,
-					/* translators: %s: user login */
-					sprintf( __( 'An administrator uses the easily guessed login "%s"', 'erdo-cra-compliance' ), $admin->user_login ),
+					__( 'An administrator uses an easily guessed login name', 'erdo-cra-compliance' ),
 					'login:' . (int) $admin->ID,
-					__( 'Password-guessing attacks try this name first, so only the password stands between an attacker and the site.', 'erdo-cra-compliance' ),
-					array( 'user_id' => (int) $admin->ID )
+					__( 'Password-guessing attacks try names such as "admin" first, so only the password stands between an attacker and the site.', 'erdo-cra-compliance' ),
+					// Names only in the evidence: editors, reports and AI prompts don't get it.
+					array(
+						'user_id'  => (int) $admin->ID,
+						'accounts' => array( $admin->user_login ),
+					)
 				);
 			}
 		}

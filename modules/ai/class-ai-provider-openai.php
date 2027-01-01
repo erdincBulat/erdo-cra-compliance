@@ -139,8 +139,13 @@ class Erdo_CRAGuard_Ai_Provider_Openai extends Erdo_CRAGuard_Ai_Provider {
 				),
 			),
 		);
-		// OpenAI's current models take max_completion_tokens; compatible servers commonly take max_tokens.
-		$request[ $this->compat ? 'max_tokens' : 'max_completion_tokens' ] = (int) $max_tokens;
+		// OpenAI's current models take max_completion_tokens; compatible servers commonly take max_tokens,
+		// and small local models reject a limit larger than their context, so those get no extra room.
+		if ( $this->compat ) {
+			$request['max_tokens'] = (int) $max_tokens;
+		} else {
+			$request['max_completion_tokens'] = (int) $max_tokens + self::THINKING_ROOM;
+		}
 
 		$response = wp_remote_post(
 			$this->base() . '/chat/completions',
@@ -162,7 +167,7 @@ class Erdo_CRAGuard_Ai_Provider_Openai extends Erdo_CRAGuard_Ai_Provider {
 			return new WP_Error( 'erdo_craguard_ai_refusal', __( 'The model declined this request.', 'erdo-cra-compliance' ) );
 		}
 		if ( '' === trim( $text ) ) {
-			return new WP_Error( 'erdo_craguard_ai_empty', __( 'The model returned no text.', 'erdo-cra-compliance' ) );
+			return self::empty_answer( isset( $choice['finish_reason'] ) && 'length' === $choice['finish_reason'] );
 		}
 
 		return array(

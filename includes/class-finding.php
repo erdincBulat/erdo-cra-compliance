@@ -85,7 +85,7 @@ class Erdo_CRAGuard_Finding {
 
 		$this->severity = $severity;
 		$this->title    = (string) $title;
-		$this->subject  = substr( (string) $subject, 0, 127 );
+		$this->subject  = Erdo_CRAGuard_Html_Scan::cut( $subject, 127 );
 		$this->details  = (string) $details;
 		$this->evidence = $evidence;
 	}

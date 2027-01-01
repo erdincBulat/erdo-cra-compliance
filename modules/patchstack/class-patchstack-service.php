@@ -34,6 +34,12 @@ class Erdo_CRAGuard_Patchstack_Service {
 	const CACHE_TTL    = 6 * HOUR_IN_SECONDS;
 
 	/**
+	 * How long a failed lookup is remembered, so later steps of the same scan
+	 * don't wait for it again.
+	 */
+	const FAILURE_TTL = 10 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Decrypted API key, '' if not configured.
 	 *
 	 * @var string
@@ -112,7 +118,7 @@ class Erdo_CRAGuard_Patchstack_Service {
 			return self::lookup_result( 'error', array(), __( 'Missing slug or version.', 'erdo-cra-compliance' ) );
 		}
 
-		$cache_key = 'erdo_craguard_ps3_' . md5( $this->api_key . '|' . $type . '|' . $slug . '|' . $version );
+		$cache_key = $this->cache_key( $type, $slug, $version );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) && isset( $cached['status'] ) ) {
 			return $cached;
@@ -121,7 +127,9 @@ class Erdo_CRAGuard_Patchstack_Service {
 		$response = $this->request( '/product/' . $type . '/' . rawurlencode( $slug ) . '/' . rawurlencode( $version ) );
 
 		if ( is_wp_error( $response ) ) {
-			return self::lookup_result( 'error', array(), $response->get_error_message() );
+			$result = self::lookup_result( 'error', array(), $response->get_error_message() );
+			set_transient( $cache_key, $result, self::FAILURE_TTL );
+			return $result;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
@@ -133,12 +141,16 @@ class Erdo_CRAGuard_Patchstack_Service {
 		}
 
 		if ( 200 !== $code ) {
-			return self::lookup_result( 'error', array(), self::status_message( $code ), $code );
+			$result = self::lookup_result( 'error', array(), self::status_message( $code ), $code );
+			set_transient( $cache_key, $result, self::FAILURE_TTL );
+			return $result;
 		}
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $body ) || ! isset( $body['vulnerabilities'] ) || ! is_array( $body['vulnerabilities'] ) ) {
-			return self::lookup_result( 'error', array(), __( 'Unexpected response from Patchstack.', 'erdo-cra-compliance' ), $code );
+			$result = self::lookup_result( 'error', array(), __( 'Unexpected response from Patchstack.', 'erdo-cra-compliance' ), $code );
+			set_transient( $cache_key, $result, self::FAILURE_TTL );
+			return $result;
 		}
 
 		$vulns = array();
@@ -152,6 +164,30 @@ class Erdo_CRAGuard_Patchstack_Service {
 		set_transient( $cache_key, $result, self::CACHE_TTL );
 
 		return $result;
+	}
+
+	/**
+	 * Whether the answer (or a recent failure) for a component is remembered.
+	 *
+	 * @param string $type    Type.
+	 * @param string $slug    Slug.
+	 * @param string $version Installed version.
+	 * @return bool
+	 */
+	public function is_cached( $type, $slug, $version ) {
+		return is_array( get_transient( $this->cache_key( $type, strtolower( (string) $slug ), (string) $version ) ) );
+	}
+
+	/**
+	 * Cache key of a component.
+	 *
+	 * @param string $type    Type.
+	 * @param string $slug    Lower-case slug.
+	 * @param string $version Installed version.
+	 * @return string
+	 */
+	private function cache_key( $type, $slug, $version ) {
+		return 'erdo_craguard_ps3_' . md5( $this->api_key . '|' . $type . '|' . $slug . '|' . $version );
 	}
 
 	/**

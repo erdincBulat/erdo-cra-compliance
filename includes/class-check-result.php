@@ -46,6 +46,13 @@ class Erdo_CRAGuard_Check_Result {
 	private $note;
 
 	/**
+	 * Subjects this run could not verify (see keep()).
+	 *
+	 * @var string[]
+	 */
+	private $unverified = array();
+
+	/**
 	 * Use the named constructors.
 	 *
 	 * @param string                  $status   Status constant.
@@ -119,6 +126,34 @@ class Erdo_CRAGuard_Check_Result {
 	 */
 	public static function not_applicable( $reason = '' ) {
 		return new self( self::STATUS_NOT_APPLICABLE, array(), $reason );
+	}
+
+	/**
+	 * Name subjects that could not be verified in this run although the check
+	 * as a whole reached a verdict (one of many lookups failed). Their earlier
+	 * findings stay as they are instead of being marked as resolved.
+	 *
+	 * @param string[] $subjects Subject keys; a trailing * matches every subject starting with the rest.
+	 * @return self
+	 */
+	public function keep( array $subjects ) {
+		$this->unverified = array_map( 'strval', array_values( $subjects ) );
+		return $this;
+	}
+
+	/**
+	 * Whether a subject was named in keep().
+	 *
+	 * @param string $subject Subject key.
+	 * @return bool
+	 */
+	public function is_unverified( $subject ) {
+		foreach ( $this->unverified as $entry ) {
+			if ( '*' === substr( $entry, -1 ) ? 0 === strpos( $subject, substr( $entry, 0, -1 ) ) : $entry === $subject ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -55,7 +55,8 @@ class Erdo_CRAGuard_Ai_Redactor {
 
 		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		if ( '' !== $host ) {
-			$text = str_ireplace( $host, '[site]', $text );
+			// Also without "www.", as people write it.
+			$text = str_ireplace( array( $host, preg_replace( '/^www\./i', '', $host ) ), '[site]', $text );
 		}
 
 		foreach ( self::user_names() as $name ) {
