@@ -23,8 +23,16 @@ checked out from `https://plugins.svn.wordpress.org/erdo-cra-compliance/`) lives
 C:\Users\erdin\OneDrive\Masaüstü\Tasarım Sürecim\Eklentilerim\erdo-cra-compliance-repo\
 ```
 
-Releases are: edit in Studio → copy into `trunk/` of the SVN repo → tag a matching version
-folder under `tags/` → `svn commit` (done manually by the user, not automated here).
+Release steps (2.0.0 was released this way on 2027-01-01):
+
+1. Raise the version in the plugin header, `ERDO_CRAGUARD_VERSION` and readme.txt "Stable tag"; update both changelogs.
+2. Build the package: tracked files minus `.distignore`, plus `composer install --no-dev`; zip it to `../release/`.
+   Run Plugin Check on it and try the update from the last released version.
+3. Push, wait for green CI, fast-forward `master` (when the user says so).
+4. Make SVN `trunk/` identical to the package (delete what is no longer in it) and update `assets/`
+   from `../wporg-assets-v2/`. WordPress.org shows `icon.svg` before the PNG icons.
+5. The user commits and tags in TortoiseSVN. No "SVN Update" in between: it restores deleted files.
+6. Compare the tag and the WordPress.org zip with the package, then create the GitHub release `vX.Y.Z`.
 
 ---
 
@@ -91,7 +99,7 @@ Source strings are English, and **all new user-facing strings must be wrapped fo
 (`__()`, `esc_html__()`, `_n()` …) with the `erdo-cra-compliance` text domain and a
 `/* translators: */` comment before any string with placeholders. This replaces the old
 "100% English, no i18n" rule (v2 decision, 2026-10-25: the EU market needs translations via
-translate.wordpress.org). v1 code is wrapped as it gets rewritten.
+translate.wordpress.org).
 
 ## Conversation Language
 
